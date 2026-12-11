@@ -1,0 +1,33 @@
+{
+  "name": "server",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "scripts": {
+    "build": "tsdown",
+    "dev": "bun --hot .",
+    "start": "bun .",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@jin/api": "workspace:*",
+    "@jin/auth": "workspace:*",
+    "@jin/db": "workspace:*",
+    "@orpc/openapi": "catalog:",
+    "@orpc/server": "catalog:",
+    "@orpc/zod": "catalog:",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "better-auth": "catalog:",
+    "evlog": "^2.39.0",
+    "hono": "^5.0.0",
+    "varlock": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@jin/config": "workspace:*",
+    "@types/bun": "catalog:",
+    "tsdown": "^0.23.7",
+    "typescript": "^6.0.3"
+  }
+}

@@ -5,7 +5,7 @@ Each record states one decision, the options it beat, and what it costs. Read th
 | # | Decision | Status |
 | --- | --- | --- |
 | [0001](0001-client-platform.md) | One Expo (React Native) app for iOS and the web; not Tauri mobile, not Capacitor | Proposed |
-| [0002](0002-backend-and-repository.md) | Better-T-Stack baseline: Bun, Hono, oRPC, better-auth, Drizzle, Postgres, Turborepo | Proposed |
+| [0002](0002-backend-and-repository.md) | Better-T-Stack baseline: Bun, Hono, oRPC, better-auth, Prisma, Postgres, Turborepo | Proposed |
 | [0003](0003-local-first-sync.md) | SQLite on the device, synced with PowerSync (our own sync as fallback), all-in-one mode is "sync off" | Proposed |
 | [0004](0004-ai-placement.md) | AI behind ports, on-device or cloud per feature; the on-device path for the pronunciation spike | Proposed |
 | [0005](0005-ui-kit.md) | Expo Router for navigation, Expo UI (SwiftUI / Jetpack Compose) inside screens, React Native views and Skia for exercises, no Tailwind, iOS 17+ | Proposed |

@@ -1,0 +1,18 @@
+{
+  "name": "@jin/triage",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "bun test",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "effect": "4.0.0-rc.115",
+    "temporal-polyfill": "^1.0.9"
+  },
+  "devDependencies": {
+    "@jin/config": "workspace:*",
+    "@types/bun": "catalog:",
+    "typescript": "^6.0.3"
+  }
+}

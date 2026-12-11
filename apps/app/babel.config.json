@@ -1,0 +1,7 @@
+{
+  "presets": ["babel-preset-expo"],
+  "plugins": [
+    "@varlock/expo-integration/babel-plugin",
+    "./babel-plugins/hermes-async-arrow-rest-params.mjs"
+  ]
+}

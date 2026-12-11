@@ -1,0 +1,26 @@
+{
+  "name": "@jin/ui",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./button": "./src/button.tsx",
+    "./text-field": "./src/text-field.tsx",
+    "./tokens": "./src/tokens.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@expo/ui": "~58.1.0",
+    "@jin/config": "workspace:*",
+    "@types/react": "~19.3.0",
+    "react": "19.3.0",
+    "react-native": "0.88.2",
+    "typescript": "^6.0.3"
+  },
+  "peerDependencies": {
+    "@expo/ui": "*",
+    "react": "*",
+    "react-native": "*"
+  }
+}

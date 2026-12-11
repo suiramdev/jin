@@ -1,0 +1,48 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "ui": "stream",
+  "tasks": {
+    "build": {
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", ".env*"],
+      "outputs": ["dist/**"]
+    },
+    "typegen": {
+      "outputs": ["prisma/generated/**"]
+    },
+    "typecheck": {
+      "dependsOn": ["^typegen", "typegen"]
+    },
+    "test": {
+      "dependsOn": ["^typegen", "typegen"]
+    },
+    "deploy": {
+      "cache": false
+    },
+    "dev": {
+      "cache": false,
+      "persistent": true,
+      "dependsOn": ["^build"]
+    },
+    "start": {
+      "cache": false,
+      "persistent": true,
+      "dependsOn": ["^build"]
+    }
+  },
+  "globalEnv": [
+    "BETTER_AUTH_SECRET",
+    "BETTER_AUTH_URL",
+    "CI",
+    "CORS_ORIGIN",
+    "DATABASE_URL",
+    "EXPO_PUBLIC_POWERSYNC_URL",
+    "EXPO_PUBLIC_SERVER_URL",
+    "NODE_ENV",
+    "PORT",
+    "POSTGRES_PORT",
+    "POWERSYNC_AUDIENCE",
+    "_VARLOCK_ENV_KEY"
+  ],
+  "globalDependencies": [".env*", "apps/*/.env*", "packages/*/.env*"]
+}

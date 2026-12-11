@@ -1,0 +1,8 @@
+# Which rows sync to which learner. Keep the selected columns in step with packages/sync.
+config:
+  edition: 3
+
+streams:
+  notes:
+    auto_subscribe: true
+    query: SELECT id, user_id, body, created_at, deleted_at FROM notes WHERE user_id = auth.user_id() AND deleted_at IS NULL

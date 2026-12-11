@@ -1,23 +1,55 @@
 {
   "name": "jin",
   "private": true,
+  "workspaces": {
+    "packages": [
+      "apps/*",
+      "packages/*"
+    ],
+    "catalog": {
+      "@better-auth/expo": "1.7.30",
+      "@orpc/client": "^1.17.3",
+      "@orpc/openapi": "^1.17.3",
+      "@orpc/server": "^1.17.3",
+      "@orpc/zod": "^1.17.3",
+      "@powersync/common": "^2.5.1",
+      "@types/bun": "^1.4.4",
+      "better-auth": "1.7.30",
+      "varlock": "1.25.0",
+      "zod": "^4.6.7"
+    }
+  },
   "type": "module",
   "scripts": {
-    "check-types": "tsc --noEmit",
-    "test": "bun test scripts",
-    "triage": "bun scripts/triage/main.ts",
-    "labels:sync": "bun scripts/triage/sync-labels.ts"
-  },
-  "dependencies": {
-    "effect": "4.0.0-rc.115",
-    "temporal-polyfill": "^1.0.9"
+    "dev": "docker compose up -d --wait postgres && bun run --cwd packages/db deploy && docker compose up -d --wait powersync && turbo run dev",
+    "start": "docker compose up -d --wait postgres && bun run --cwd packages/db deploy && docker compose up -d --wait powersync && turbo run start",
+    "build": "turbo run build",
+    "lint": "ultracite check",
+    "format": "ultracite fix",
+    "typecheck": "tsc -p . && turbo run typecheck",
+    "test": "bun test ./*.contract.test.ts && turbo run test",
+    "postinstall": "varlock codegen --path ./apps/server/ && varlock codegen --path ./apps/app/ && varlock codegen --path ./packages/db/ && bun run --cwd packages/db typegen && lefthook install"
   },
   "devDependencies": {
-    "@types/bun": "^1.3.14",
-    "typescript": "^6.0.3"
+    "@interfere/landmines": "0.4.0",
+    "@jin/config": "workspace:*",
+    "@jin/sync": "workspace:*",
+    "@types/bun": "catalog:",
+    "lefthook": "^2.1.6",
+    "oxfmt": "^0.80.0",
+    "oxlint": "^1.95.0",
+    "oxslop": "0.1.2",
+    "systomic": "0.5.0",
+    "turbo": "^2.11.14",
+    "typescript": "^6.0.3",
+    "ultracite": "8.3.2",
+    "varlock": "catalog:"
   },
   "engines": {
     "bun": "1.4.5"
   },
-  "packageManager": "bun@1.4.5"
+  "packageManager": "bun@1.4.5",
+  "op-sqlite": {
+    "fts5": true
+  }
 }

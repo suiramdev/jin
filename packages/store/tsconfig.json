@@ -1,0 +1,9 @@
+{
+  "extends": "@jin/config/tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "lib": ["ESNext", "DOM", "WebWorker"],
+    "types": ["bun"]
+  },
+  "include": ["src/**/*.ts", "e2e/**/*.ts"]
+}

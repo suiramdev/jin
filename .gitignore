@@ -1,6 +1,37 @@
+# Dependencies
 node_modules
+
+# Build outputs
+dist
+build
 *.tsbuildinfo
-triage-record.json
+
+# Environment variables (.env.schema and .env.development are committed)
 .env
 .env*.local
+
+# IDEs and editors
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+.idea
+*.swp
 .DS_Store
+
+# Logs
+logs
+.evlog/
+*.log
+
+# Turbo
+.turbo
+
+# Testing
+coverage
+
+# Triage
+triage-record.json
+
+# Misc
+*.tgz
+.cache

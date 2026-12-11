@@ -1,0 +1,12 @@
+/// The scaffold's one synced table. Its fields mirror `notes` in packages/sync.
+model Note {
+  id        String    @id @db.Uuid
+  userId    String    @map("user_id")
+  body      String
+  createdAt DateTime  @map("created_at") @db.Timestamptz
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("notes")
+}

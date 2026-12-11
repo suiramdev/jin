@@ -1,0 +1,8 @@
+{
+  "globDirectory": "dist",
+  "globPatterns": ["**/*.{html,js,css,wasm,json,ttf,png,ico,svg}"],
+  "globIgnores": ["service-worker*.js", "canvaskit.wasm"],
+  "swSrc": "dist/service-worker.src.js",
+  "swDest": "dist/service-worker.js",
+  "maximumFileSizeToCacheInBytes": 16777216
+}

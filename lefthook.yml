@@ -1,0 +1,23 @@
+# https://lefthook.dev. Installed by `bun install` (postinstall).
+
+pre-commit:
+  piped: true
+  jobs:
+    - name: oxlint
+      glob: "*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}"
+      run: bun oxlint --fix --no-error-on-unmatched-pattern {staged_files}
+      stage_fixed: true
+    - name: oxfmt
+      run: bun oxfmt --write --no-error-on-unmatched-pattern {staged_files}
+      stage_fixed: true
+
+pre-push:
+  jobs:
+    - name: typecheck
+      run: bun run typecheck
+
+post-merge:
+  jobs:
+    - name: bun-install
+      glob: bun.lock
+      run: bun install
