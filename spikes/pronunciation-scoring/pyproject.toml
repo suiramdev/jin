@@ -1,0 +1,13 @@
+[project]
+name = "pronunciation-scoring"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+    "librosa>=1.0.1",
+    "numpy>=2.5.5",
+    "pypinyin>=0.55.0",
+    "scikit-learn>=1.10.0",
+    "scipy>=1.18.1",
+    "sherpa-onnx>=2.0.4",
+    "soundfile>=0.14.0",
+]
