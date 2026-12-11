@@ -59,6 +59,7 @@ model Verification {
   updatedAt  DateTime @updatedAt @map("updated_at")
 
   @@index([identifier])
+  @@index([expiresAt])
   @@map("verification")
 }
 
