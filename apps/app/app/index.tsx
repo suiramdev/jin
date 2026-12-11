@@ -3,6 +3,7 @@ import { color, space, type } from "@jin/ui/tokens";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 
 import { AuthForm } from "@/components/auth-form";
+import { DatabaseOpenFailed } from "@/components/database-open-failed";
 import { Notes } from "@/components/notes";
 import { ReferenceStatus } from "@/components/reference-status";
 import { SyncStatus } from "@/components/sync-status";
@@ -29,17 +30,21 @@ export default function Home() {
   }
 
   return (
-    <SyncProvider accountId={account.id}>
-      <View style={styles.screen}>
-        <View style={styles.header}>
-          <Text style={styles.account}>{account.email}</Text>
-          <Button label="Sign out" variant="text" onPress={signOut} />
-        </View>
+    <View style={styles.screen}>
+      <View style={styles.header}>
+        <Text style={styles.account}>{account.email}</Text>
+        <Button label="Sign out" variant="text" onPress={signOut} />
+      </View>
+      <SyncProvider
+        accountId={account.id}
+        opening={<ActivityIndicator />}
+        failed={DatabaseOpenFailed}
+      >
         <SyncStatus />
         <ReferenceStatus />
         <Notes accountId={account.id} />
-      </View>
-    </SyncProvider>
+      </SyncProvider>
+    </View>
   );
 }
 
