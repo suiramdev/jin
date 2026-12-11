@@ -1,0 +1,71 @@
+# 0004. AI placement: ports, per-feature policy, and the on-device path
+
+- Status: Proposed
+- Date: 2026-12-11
+- Issues: #1, #21
+- Depends on: 0001, 0003
+
+## Context
+
+Several features use AI: OCR (#8, #9), structuring what OCR extracts into words, sentences and patterns (#8, #9), i+1 sentence generation (#13), TTS (#14), and pronunciation scoring (#21, #22). The product doc asks for each one to run on-device or in the cloud depending on cost and performance. It must also work in all-in-one mode, where no server holds an API key. The pronunciation spike (#21) is running in parallel and needs to know where its models are allowed to run.
+
+## Decision
+
+### Ports, not providers
+
+`packages/ai` defines one port per capability. The app depends on the ports and never on a provider.
+
+| Port | Input → output |
+| --- | --- |
+| `TextRecognizer` | image or PDF page → text with layout |
+| `Extractor` | recognised text → candidate words, sentences, patterns (always reviewed by the learner, #10) |
+| `SentenceGenerator` | known words + grammar + target new word → sentences (checked by `core`, never trusted) |
+| `Speaker` | text + voice → audio file |
+| `PitchTracker` | PCM → F0 contour |
+| `SpeechRecognizer` | PCM + expected syllables → per-syllable result with confidence |
+
+Each port can have four kinds of adapter:
+
+1. **Native iOS**: a Capacitor Swift plugin (Apple Vision, AVSpeechSynthesizer, Core ML / WhisperKit, sherpa-onnx, Apple's Speech framework).
+2. **In the WebView or browser**: WASM, or WebGPU through `onnxruntime-web` / `transformers.js`. This is the same code on the web and on iOS (WebGPU ships in Safari 26 and its WKWebView).
+3. **Cloud through our server**: an oRPC procedure. The provider key stays on the server, with per-user limits.
+4. **Cloud direct**: the learner's own key, called from the client. Used only in all-in-one mode.
+
+A small policy table in the client picks an adapter per feature, from mode (backend or all-in-one), platform and availability. Changing where a feature runs means changing a row, not the feature.
+
+### Starting placement per feature
+
+| Feature | Default | Fallback | Reason |
+| --- | --- | --- | --- |
+| OCR | iOS: Apple Vision on-device (it recognises `zh-Hant` and `zh-Hans`). Web: a cloud vision model. PDFs with a text layer skip OCR and use pdf.js. | Cloud direct (all-in-one web) or manual entry | Free and offline on iOS. Extraction already needs the cloud. |
+| Extraction | Cloud LLM, server or direct | Manual entry | Mixed hanzi, pinyin and French or English notes need a strong model. Every result is reviewed anyway. On-device LLMs (Apple Foundation Models on Apple Intelligence devices) are a later experiment, not a dependency. |
+| i+1 generation | Cloud LLM. A batch is generated ahead while online and stored as content, so practice stays offline. | Practice uses lesson sentences only | Quality matters, and the known-word check in `core` filters the output. |
+| TTS | Cloud neural zh-TW voice, cached as audio files | Platform voice (AVSpeechSynthesizer zh-TW on iOS, Web Speech where a zh-TW voice exists) | Taiwan Mandarin voice quality. Cached audio keeps playback offline. All-in-one mode uses the platform voice by default. |
+| Pronunciation | On-device, see below | Feature off | Latency, offline use and cost all point to on-device. |
+
+### The on-device path for pronunciation (#21)
+
+What the spike can rely on:
+
+- **Capture.** Audio comes from a `Recorder` port as mono PCM (16 kHz is the target rate). On iOS it is a native plugin, so we control `AVAudioSession` and permissions. On the web it is `getUserMedia` plus an AudioWorklet. The spike does not depend on how the WebView handles the microphone.
+- **Tones.** `PitchTracker` should be plain TypeScript or WASM (a YIN-family tracker), so one implementation runs on the web and iOS at no cost per use.
+- **Syllables.** `SpeechRecognizer` can be backed by any of these. The spike should measure them on Taiwan Mandarin for accuracy, latency, model size and offline use:
+  - native iOS: WhisperKit (Core ML), sherpa-onnx (Paraformer, SenseVoice, Whisper models), Apple's Speech framework in on-device mode
+  - in the WebView: Whisper through `transformers.js` / `onnxruntime-web` on WebGPU, with WASM as a fallback
+  - cloud, as the baseline to beat
+- **Parakeet.** The Parakeet models we know of cover English and European languages. The spike should check that a Mandarin Parakeet model exists before counting on it.
+- **Models are downloaded on demand**, not bundled, and cached on the device. The app size stays small, and only learners who use the feature download a model.
+- Either a native or a WebView recogniser fits this architecture. The spike picks on evidence, and the policy table records the result.
+
+## Consequences
+
+- Each feature can move between on-device and cloud without UI changes, and the cost decision (an open question in the product doc) becomes a policy table, not a refactor.
+- Cloud features need a reachable server, or a key the learner brings. All-in-one learners without either still get every exercise, using manual entry, platform TTS and lesson sentences.
+- We own a few Swift plugins (Vision, recorder, speech) and their versioning.
+- Model downloads need storage management: showing their size, letting the learner delete them, and an offline check before an exercise that needs one.
+
+## Reopen if
+
+- #21 returns a no-go. The pronunciation rows and the `SpeechRecognizer` port then go.
+- Cloud costs, once the business model is decided, push extraction or generation on-device.
+- On-device LLMs get good enough at structured extraction in Traditional Chinese.
