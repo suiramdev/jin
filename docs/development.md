@@ -17,13 +17,23 @@ bun run dev
 
 | What | Where |
 | --- | --- |
-| Server: Hono, `/api/auth` (better-auth), `/rpc` (oRPC), `/api-reference` | http://localhost:3000 (`PORT` to change) |
+| Server: Hono, `/api/auth` (better-auth), `/rpc` (oRPC), `/api-reference` | http://localhost:3000 |
 | Web app (Expo, served by Metro) | http://localhost:8081 |
 | iOS simulator app (`expo run:ios`, same Metro server) | the booted simulator |
-| PowerSync service | http://localhost:8090 (`POWERSYNC_PORT` to change) |
-| Postgres | localhost:5432 (`POSTGRES_PORT` to change), user `postgres`, password `jin-dev-only`, database `jin` |
+| PowerSync service | http://localhost:8090 |
+| Postgres | localhost:5432, user `postgres`, password `jin-dev-only`, database `jin` |
 
 Docker publishes Postgres and PowerSync on 127.0.0.1 only.
+
+To move a port, set its variable in the shell before `bun run dev`, and the URLs that point at it:
+
+| Port | Variable | Also change |
+| --- | --- | --- |
+| Server | `PORT` | `BETTER_AUTH_URL` (`apps/server/.env.development`), `PS_JWKS_URI` (compose), `EXPO_PUBLIC_SERVER_URL` (`apps/app/.env.development`) |
+| PowerSync | `POWERSYNC_PORT` | `EXPO_PUBLIC_POWERSYNC_URL` (`apps/app/.env.development`) |
+| Postgres | `POSTGRES_PORT` | nothing: `DATABASE_URL` reads it |
+
+Metro's port is fixed at 8081: Turbo does not pass a port through to Expo.
 
 The app's `dev` script runs `expo run:ios` when `xcrun simctl` lists an available iPhone. When there is none, or the iOS build fails, it runs the web app alone (`expo start --web`). The first iOS run builds the dev client, which takes several minutes. Expo Go cannot run the app: op-sqlite is a native module.
 
@@ -40,6 +50,18 @@ cd packages/db
 bunx prisma migrate dev --name <change>   # write a migration from a schema change
 bunx prisma studio
 ```
+
+CI fails when the migrations and the schema disagree: it replays the migrations into an empty shadow database and diffs the result against the schema. To run the same check locally (the shadow database must be new each time, since Prisma's reset leaves the `powersync` publication behind):
+
+```bash
+docker compose exec -T postgres dropdb -U postgres --if-exists jin_shadow
+docker compose exec -T postgres createdb -U postgres jin_shadow
+cd packages/db
+SHADOW_DATABASE_URL=postgresql://postgres:jin-dev-only@localhost:${POSTGRES_PORT:-5432}/jin_shadow \
+  bunx prisma migrate diff --from-migrations prisma/migrations --to-schema prisma/schema --exit-code
+```
+
+Exit code 2 means they differ: run `prisma migrate dev` and commit the migration.
 
 After adding a better-auth plugin, regenerate its models from `apps/server` with `bunx varlock run -- bunx auth@1.7.30 generate --config src/services.ts --output ../../packages/db/prisma/schema/auth.prisma`.
 
@@ -69,7 +91,7 @@ cd packages/store && node --import tsx --test e2e/*.e2e.test.ts
 
 It signs up learners against the real server and runs two devices on PowerSync's Node SDK (node:sqlite) with the app's own connector and schema. It waits on PowerSync's status events and live queries, never on a fixed delay.
 
-Lefthook runs Oxlint and Oxfmt on staged files before each commit, and the typecheck before each push. CI runs the same checks and the end-to-end sync test.
+Lefthook runs Oxlint and Oxfmt on staged files before each commit, and the typecheck before each push. CI runs the same checks, the migration drift check (see [The database](#the-database)) and the end-to-end sync test.
 
 ### Lint rules
 
@@ -96,6 +118,8 @@ The sample table is `notes`. Its fields are defined once, in `packages/sync`. Th
 
 - Writes go to the device's SQLite through PowerSync. Offline, they wait in its upload queue.
 - The queue uploads to `sync.upload` (oRPC), which applies a batch in one transaction under a per-user advisory lock. Deletes are soft. `applied` counts the writes that changed a row.
+- The upload accepts only the fields in `clientWritable` (`packages/sync`). Its validators are typed against that list, and a test checks every one reaches a column, so a new client field fails the typecheck or the tests until `packages/api/src/upload.ts` handles it. Every synced field is in exactly one of `clientWritable` and `serverOwned`, which a test in `packages/sync` checks, so a new field cannot be left out of both.
+- The app waits up to 15 s for the account's database to open. If it fails or times out (private browsing, a full disk), it shows Try again; Sign out stays in the header.
 - PowerSync replicates Postgres and streams each learner's rows back down. It checks a short-lived JWT that better-auth's `jwt` plugin issues, against `/api/auth/jwks`.
 
 To add a synced table: add it to `packages/sync`, add its model to `packages/db/prisma/schema`, write the migration, and add it to the sync config and to the publication (in a migration). The tests fail until they agree.

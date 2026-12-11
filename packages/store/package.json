@@ -9,6 +9,7 @@
       "default": "./src/database.ts"
     },
     "./notes": "./src/notes.ts",
+    "./ready": "./src/ready.ts",
     "./schema": "./src/schema.ts",
     "./reference": {
       "browser": "./src/reference/index.web.ts",

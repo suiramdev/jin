@@ -26,8 +26,10 @@ registerRoute(
   new CacheFirst({ cacheName: CANVASKIT_CACHE })
 );
 
-self.addEventListener("activate", () => {
-  void caches.open(CANVASKIT_CACHE).then((cache) => cache.add(CANVASKIT));
+self.addEventListener("activate", (event: ExtendableEvent) => {
+  event.waitUntil(
+    caches.open(CANVASKIT_CACHE).then((cache) => cache.add(CANVASKIT))
+  );
 });
 
 self.addEventListener("message", (event: ExtendableMessageEvent) => {
