@@ -89,6 +89,8 @@
         "@orpc/openapi": "catalog:",
         "@orpc/server": "catalog:",
         "@orpc/zod": "catalog:",
+        "@prisma/adapter-pg": "7.10.1",
+        "@prisma/client": "7.10.1",
         "better-auth": "catalog:",
         "evlog": "^2.39.0",
         "hono": "^5.0.0",

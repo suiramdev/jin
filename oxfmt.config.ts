@@ -13,6 +13,5 @@ export default defineConfig({
     "docs/**",
     ".github/**",
     "spikes/**",
-    "packages/db/src/migrations/meta/**",
   ],
 });
