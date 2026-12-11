@@ -16,5 +16,5 @@
     "noEmit": true,
     "types": ["bun"]
   },
-  "include": ["scripts/**/*.ts"]
+  "include": ["*.ts"]
 }

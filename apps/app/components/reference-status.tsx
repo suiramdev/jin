@@ -1,16 +1,19 @@
 import { openReferenceDb, referenceRole } from "@jin/store/reference";
-import { color, type } from "@jin/ui";
+import { color, type } from "@jin/ui/tokens";
 import { useEffect, useState } from "react";
 import { StyleSheet, Text } from "react-native";
 
 /** Shows that the reference database opens with FTS5 and which tab owns it on the web. */
 export const ReferenceStatus = () => {
   const [state, setState] = useState("Reference data: opening…");
+
   useEffect(() => {
     let cancelled = false;
+
     const load = async () => {
       try {
         await openReferenceDb();
+
         const role = await referenceRole();
 
         if (!cancelled) {

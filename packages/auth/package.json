@@ -6,14 +6,12 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "check-types": "tsc --noEmit"
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@better-auth/drizzle-adapter": "1.7.30",
     "@better-auth/expo": "catalog:",
     "@jin/db": "workspace:*",
-    "better-auth": "catalog:",
-    "drizzle-orm": "catalog:"
+    "better-auth": "catalog:"
   },
   "devDependencies": {
     "@jin/config": "workspace:*",

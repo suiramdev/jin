@@ -13,8 +13,8 @@ pre-commit:
 
 pre-push:
   jobs:
-    - name: check-types
-      run: bun run check-types
+    - name: typecheck
+      run: bun run typecheck
 
 post-merge:
   jobs:

@@ -4,7 +4,7 @@
 
 - Bun 1.4.5 and Node 24 (React Native 0.88 refuses Node 25).
 - Docker, with `docker compose`. On a Mac using Kiri, put `~/.kiri/bin` on your `PATH`.
-- For the iOS app: Xcode with an iOS 17+ simulator. Without it, `bun run dev` runs the web app only and says so.
+- For the iOS app: Xcode with an iOS 17+ simulator runtime. Without one, `bun run dev` runs the web app only and says so.
 
 ## Run everything
 
@@ -13,71 +13,126 @@ bun install
 bun run dev
 ```
 
-`bun run dev` starts Postgres and the PowerSync service in Docker, applies the migrations, then runs on the host:
+`bun run dev` starts Postgres in Docker, applies the migrations (`prisma migrate deploy`), starts the PowerSync service, then runs on the host:
 
 | What | Where |
 | --- | --- |
-| Server: Hono, `/api/auth` (better-auth), `/rpc` (oRPC), `/api-reference` | http://localhost:3000 |
+| Server: Hono, `/api/auth` (better-auth), `/rpc` (oRPC), `/api-reference` | http://localhost:3000 (`PORT` to change) |
 | Web app (Expo, served by Metro) | http://localhost:8081 |
 | iOS simulator app (`expo run:ios`, same Metro server) | the booted simulator |
-| PowerSync service | http://localhost:8090 |
-| Postgres | localhost:5432, user `postgres`, password `password`, database `jin` |
+| PowerSync service | http://localhost:8090 (`POWERSYNC_PORT` to change) |
+| Postgres | localhost:5432 (`POSTGRES_PORT` to change), user `postgres`, password `jin-dev-only`, database `jin` |
 
-Other entry points: `bun run dev:web` (no simulator), `bun run dev:server` (backend only), `bun run services:down`.
+Docker publishes Postgres and PowerSync on 127.0.0.1 only.
 
-The first `bun run dev` with Xcode builds the iOS dev client, which takes a few minutes. Expo Go cannot run the app: op-sqlite is a native module.
+The app's `dev` script runs `expo run:ios` when `xcrun simctl` lists an available iPhone. When there is none, or the iOS build fails, it runs the web app alone (`expo start --web`). The first iOS run builds the dev client, which takes several minutes. Expo Go cannot run the app: op-sqlite is a native module.
+
+`bun run start` runs the backend and the web app, without iOS. `docker compose down` stops the services.
 
 Development values live in `apps/server/.env.development` and `apps/app/.env.development`. The schemas are the `.env.schema` files next to them (varlock). `EXPO_PUBLIC_*` values are inlined into the bundle, so restart Metro with `--clear` after changing one.
+
+## The database
+
+The Postgres schema is Prisma's, in `packages/db/prisma/schema/`: `auth.prisma` for better-auth, `notes.prisma` for the sample table. The generated client goes to `packages/db/prisma/generated` (not committed); `bun install` generates it.
+
+```bash
+cd packages/db
+bunx prisma migrate dev --name <change>   # write a migration from a schema change
+bunx prisma studio
+```
+
+After adding a better-auth plugin, regenerate its models from `apps/server` with `bunx varlock run -- bunx auth@1.7.30 generate --config src/services.ts --output ../../packages/db/prisma/schema/auth.prisma`.
 
 ## Run it in Docker
 
 ```bash
-BETTER_AUTH_SECRET=<32+ characters> bun run docker:up
+BETTER_AUTH_SECRET=<32+ characters> POSTGRES_PASSWORD=<password> PS_JWKS_URI=http://server:3000/api/auth/jwks \
+  docker compose --profile app up -d --build --wait
 ```
 
-This builds and runs `postgres`, `migrate`, `server`, `powersync` and `web` (the Expo web export, served by nginx on http://localhost:8082).
+This builds and runs `postgres`, `migrate`, `server`, `powersync` and `web` (the Expo web export with its service worker, served by nginx on http://localhost:8082).
 
 ## Checks
 
 ```bash
-bun run check          # Ultracite: Oxlint + Oxfmt, with oxslop's no-comments rule
-bun run check-types    # tsc in every workspace, plus scripts/
-bun run test           # unit tests (bun test)
-bun run --cwd packages/store test:e2e   # two devices syncing through the running backend (Node 24)
+bun run lint        # Ultracite: Oxlint + Oxfmt, with oxslop, landmines and Systomic
+bun run format      # fixes what lint can fix
+bun run typecheck   # tsc in every workspace and at the root
+bun run test        # root contract tests, then every workspace's unit tests (bun test)
 ```
+
+The end-to-end sync test needs the backend running (`bun run start`) and Node 24:
+
+```bash
+cd packages/store && node --import tsx --test e2e/*.e2e.test.ts
+```
+
+It signs up learners against the real server and runs two devices on PowerSync's Node SDK (node:sqlite) with the app's own connector and schema. It waits on PowerSync's status events and live queries, never on a fixed delay.
 
 Lefthook runs Oxlint and Oxfmt on staged files before each commit, and the typecheck before each push. CI runs the same checks and the end-to-end sync test.
 
+### Lint rules
+
+Every rule of three plugins is on, as an error, with no per-file overrides, disable comments or ignored rules:
+
+- [oxslop](https://github.com/Romariin/oxslop) with `strict: true`.
+- [landmines](https://github.com/interfere-inc/landmines), all groups. Its `no-comments` keeps `WARNING:` and `SAFETY:` comments, so a type assertion can carry the `SAFETY:` reason oxslop asks for.
+- [Systomic](https://systomic.dev), its rules and its suggestions. The app has no CSS files, so its Stylelint half is not installed.
+
+Only generated files are not linted: varlock's `env.ts` files, the Prisma client, and the worker files the builds copy into `apps/app/public`.
+
+What this means in practice:
+
+- Package scripts use standard names (`dev`, `start`, `build`, `test`, `typecheck`, `typegen`, `deploy`, `lint`, `format`) and call a tool, never a script file. There are no `scripts/` folders.
+- No barrel files: packages list explicit entry points in `exports` (`@jin/store/notes`, `@jin/ui/button`, …).
+- A package's tests read only that package. Checks across the repository are root `*.contract.test.ts` files.
+- Tests wait on signals (a promise, an event), never on a sleep or a polling loop.
+- Comments are TSDoc on exported API, `SAFETY:` on type assertions, and `WARNING:` for real footguns. Rationale goes in the pull request.
+- Dates are Temporal (`temporal-polyfill`).
+
 ## How sync is wired
 
-The sample table is `notes`. Its fields are defined once, in `packages/sync`. Tests check the Postgres schema (`packages/db`), the client schema (`packages/store`), the sync stream (`docker/powersync/sync-config.yaml`) and the `powersync` publication against that list.
+The sample table is `notes`. Its fields are defined once, in `packages/sync`. The client schema (`packages/store`) is generated from that list. Tests check the Prisma schema (`packages/db`), the sync stream (`docker/powersync/sync-config.yaml`) and the `powersync` publication against it.
 
 - Writes go to the device's SQLite through PowerSync. Offline, they wait in its upload queue.
-- The queue uploads to `sync.upload` (oRPC), which applies a batch in one transaction under a per-user advisory lock. Deletes are soft.
+- The queue uploads to `sync.upload` (oRPC), which applies a batch in one transaction under a per-user advisory lock. Deletes are soft. `applied` counts the writes that changed a row.
 - PowerSync replicates Postgres and streams each learner's rows back down. It checks a short-lived JWT that better-auth's `jwt` plugin issues, against `/api/auth/jwks`.
 
-To add a synced table: add it to `packages/sync`, the Drizzle schemas in `packages/db` and `packages/store`, the sync config, and the publication (in a migration). The tests fail until all five agree.
+To add a synced table: add it to `packages/sync`, add its model to `packages/db/prisma/schema`, write the migration, and add it to the sync config and to the publication (in a migration). The tests fail until they agree.
 
 ## Reference data
 
 Reference data is read-only SQLite behind the `ReferenceDb` port (`packages/store/src/reference`). No data ships yet; the scaffold opens an empty database and checks that SQLite has FTS5.
 
-- iOS: op-sqlite. FTS5 is enabled by `"op-sqlite": { "fts5": true }` in the root `package.json`, which is the file op-sqlite's podspec finds from `node_modules`. `openReferenceDb()` checks `PRAGMA compile_options` and throws if FTS5 is missing. A test checks the podspec reads that file.
-- Web: the official SQLite WASM build on `opfs-sahpool`, in a worker built to `apps/app/public/reference/`. The worker takes a Web Lock before it opens the pool, so the lock and the OPFS handles are released together. Other tabs send queries over a BroadcastChannel, with request ids, a timeout and resends, so a query in flight during a handover reaches the next owner.
+- iOS: op-sqlite. FTS5 is enabled by `"op-sqlite": { "fts5": true }` in the root `package.json`, which is the file op-sqlite's podspec finds from `node_modules`. `openReferenceDb()` checks `PRAGMA compile_options` and throws if FTS5 is missing. A root contract test checks the podspec reads that file.
+- Web: the official SQLite WASM build on `opfs-sahpool`, in a worker that `packages/store`'s `build` writes to `apps/app/public/reference/`. The worker takes a Web Lock before it opens the pool, so the lock and the OPFS handles are released together. If it cannot open the pool, it lets the lock go and queues for it again. Other tabs send queries over a BroadcastChannel, with request ids, a timeout and resends, so a query in flight during a handover reaches the next owner.
+
+## The web app offline
+
+`apps/app`'s `build` exports the web app, then Workbox injects a precache manifest into `web/service-worker.ts` (ADR 0001):
+
+- Precached: `index.html`, the JS bundles, and the PowerSync and SQLite workers and WASM files. The app boots offline after its first visit.
+- `canvaskit.wasm` is not precached. The worker fetches it into its own cache after it activates, for the handwriting screen.
+- Reference data is not precached: it is imported into OPFS (ADR 0003).
+- Updates: a new worker installs in the background and waits. The app shows "Update ready"; it switches when the learner accepts, or on the next launch. nginx serves `service-worker.js` with `Cache-Control: no-cache`.
+
+The worker is registered in production builds only, not under Metro.
 
 ## Differences from the generator
 
-The scaffold started from Better-T-Stack 3.49.4 with the command in [ADR 0002](adr/0002-backend-and-repository.md), `--frontend native-bare`, no `tauri` addon and `--web-deploy none`. Then:
+The scaffold started from Better-T-Stack 3.49.4 with the command in [ADR 0002](adr/0002-backend-and-repository.md), `--frontend native-bare`, `--orm prisma`, no `tauri` addon and `--web-deploy none`. Then:
 
 - `apps/native` is `apps/app`, and `web.output` is `"single"`.
-- Drizzle is 0.45, not the generator's 1.0 release candidate, because `@powersync/drizzle-driver` needs `drizzle-orm` below 1.0 (ADR 0002). The better-auth schema is regenerated for it.
+- The Prisma layout is the generator's (`prisma.config.ts`, a multi-file schema, the `prisma-client` generator with the pg driver adapter), with snake_case column names. The client does not use an ORM: PowerSync has no Prisma driver, so it queries SQLite with PowerSync's own typed schema.
 - `packages/api` is contract-first: the client imports only `@jin/api/contract`; the routers stay on the server.
 - Packages typecheck with `tsc --noEmit` instead of project references: the declaration build failed on better-auth's inferred types.
 - The web image is our own (`apps/app/Dockerfile`), since the generator has no web deploy for Expo.
 - Postgres runs with `wal_level=logical` and a `powersync_storage` database, and compose adds the PowerSync service.
 - The sign-in screen uses email and password from the template. Sign in with Apple and email OTP (ADR 0002) come with #4.
 - `packages/env` is not added: varlock (from the generator) already validates and types each app's env.
-- The lint config adds `oxslop` from freenary, without its `strict` option (see `oxlint.config.ts`).
+- The lint config adds oxslop, landmines and Systomic (see above).
+- The Babel plugin and Metro config are ES modules (`babel.config.json`, `metro.config.mjs`); Node 24 loads ESM through `require()`.
+- The issue-triage bot moved from `scripts/triage` to `packages/triage`.
 - The Expo SDK is the generator's, 58.
 
-Not in this scaffold, though the ADRs plan them: the Workbox service worker (ADR 0001), the HLC and per-field merge (ADR 0003, needed once a table has more than one editable field), all-in-one mode, the layering check, and Feature-Sliced Design with Steiger. Skia is installed but not loaded; on the web it needs CanvasKit, which the handwriting screen will load.
+Not in this scaffold, though the ADRs plan them: the HLC and per-field merge (ADR 0003, needed once a table has more than one editable field), all-in-one mode, the layering check, and Feature-Sliced Design with Steiger. Skia is installed but not loaded; on the web, the service worker already caches CanvasKit for the handwriting screen.

@@ -6,7 +6,6 @@ import { Platform } from "react-native";
 import { authClient } from "./auth-client";
 import { serverUrl } from "./env";
 
-/** On iOS better-auth's Expo plugin sends the session as a Cookie header, so fetch omits credentials there. */
 const link = new RPCLink({
   url: `${serverUrl}/rpc`,
   fetch: (request, init) =>
@@ -14,16 +13,16 @@ const link = new RPCLink({
       ...init,
       credentials: Platform.OS === "web" ? "include" : "omit",
     }),
-  headers: async (): Promise<Record<string, string>> => {
-    if (Platform.OS === "web") {
-      return {};
-    }
-
-    const cookie = await authClient.getCookie();
+  headers: async () => {
+    const cookie = Platform.OS === "web" ? "" : await authClient.getCookie();
 
     return cookie ? { Cookie: cookie } : {};
   },
 });
 
-/** Typed from the shared contract only: the client never imports server routers (ADR 0002). */
+/**
+ * Typed from the shared contract only: the client never imports server routers (ADR 0002). On the
+ * web the session is a cookie; on iOS better-auth's Expo plugin sends it as a Cookie header, so
+ * fetch omits credentials there.
+ */
 export const api: ApiClient = createORPCClient(link);

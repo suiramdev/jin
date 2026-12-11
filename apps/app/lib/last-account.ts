@@ -9,7 +9,7 @@ const KEY = "jin.last-account";
 
 /** The signed-in account, remembered so the app opens its database offline. */
 export const lastAccount = {
-  read: async (): Promise<Account | null> => {
+  read: async () => {
     const raw = await SecureStore.getItemAsync(KEY);
 
     // SAFETY: only `write` sets this key, with a serialized Account.

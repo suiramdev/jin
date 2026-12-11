@@ -1,27 +1,26 @@
 import type { AbstractPowerSyncDatabase } from "@powersync/common";
-import { wrapPowerSyncWithDrizzle } from "@powersync/drizzle-driver";
-import { desc } from "drizzle-orm";
+import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
 
-import { drizzleSchema, notes } from "./schema";
+/** Newest first. Timestamps have a fixed width, so text order is time order. */
+export const NOTES_QUERY = "SELECT * FROM notes ORDER BY created_at DESC";
 
-export const toDrizzle = (database: AbstractPowerSyncDatabase) =>
-  wrapPowerSyncWithDrizzle(database, { schema: drizzleSchema });
-
-export type Drizzle = ReturnType<typeof toDrizzle>;
-
-/** Writes go through PowerSync's write transactions, so they queue for upload offline. */
-export const addNote = async (db: Drizzle, userId: string, body: string) => {
+/** Writes go through PowerSync, so they queue for upload while offline. */
+export const addNote = async (
+  db: AbstractPowerSyncDatabase,
+  userId: string,
+  body: string
+) => {
   const id = uuidv7();
-  await db.insert(notes).values({
-    id,
-    user_id: userId,
-    body,
-    created_at: new Date().toISOString(),
+
+  const createdAt = Temporal.Now.instant().toString({
+    fractionalSecondDigits: 3,
   });
+
+  await db.execute(
+    "INSERT INTO notes (id, user_id, body, created_at) VALUES (?, ?, ?, ?)",
+    [id, userId, body, createdAt]
+  );
 
   return id;
 };
-
-export const notesQuery = (db: Drizzle) =>
-  db.select().from(notes).orderBy(desc(notes.created_at));

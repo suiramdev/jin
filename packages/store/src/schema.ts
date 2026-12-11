@@ -1,20 +1,33 @@
-import { DrizzleAppSchema } from "@powersync/drizzle-driver";
-import { sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { notes as syncedNotes } from "@jin/sync";
+import type { LogicalType, SyncedField } from "@jin/sync/types";
+import { Schema, Table, column } from "@powersync/common";
+
+const columnFor = {
+  text: column.text,
+  integer: column.integer,
+  timestamp: column.text,
+} as const satisfies Record<
+  LogicalType,
+  typeof column.text | typeof column.integer
+>;
+
+type Columns<Fields extends readonly SyncedField[]> = {
+  [Field in Fields[number] as Field["name"]]: (typeof columnFor)[Field["type"]];
+};
+
+const tableOf = <Fields extends readonly SyncedField[]>(fields: Fields) => {
+  // SAFETY: the entries are built from `fields`, one column per field name, as Columns states.
+  const columns = Object.fromEntries(
+    fields.map((field) => [field.name, columnFor[field.type]])
+  ) as Columns<Fields>;
+
+  return new Table(columns);
+};
 
 /**
- * Client copy of the synced `notes` table. PowerSync stores synced rows as JSON
- * and exposes them through views, so timestamps are ISO strings here.
+ * The client schema, generated from the synced field list in packages/sync. PowerSync stores synced
+ * rows as JSON behind views, so timestamps are ISO text on the client.
  */
-export const notes = sqliteTable("notes", {
-  id: text("id").primaryKey(),
-  user_id: text("user_id").notNull(),
-  body: text("body").notNull(),
-  created_at: text("created_at").notNull(),
-  deleted_at: text("deleted_at"),
-});
+export const AppSchema = new Schema({ notes: tableOf(syncedNotes.fields) });
 
-export const drizzleSchema = { notes };
-
-export const AppSchema = new DrizzleAppSchema(drizzleSchema);
-
-export type Note = typeof notes.$inferSelect;
+export type Note = (typeof AppSchema)["types"]["notes"];

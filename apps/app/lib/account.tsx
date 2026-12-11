@@ -27,6 +27,7 @@ const AccountContext = createContext<AccountState | null>(null);
  */
 export const AccountProvider = ({ children }: { children: ReactNode }) => {
   const session = authClient.useSession();
+
   const [remembered, setRemembered] = useState<Account | null | undefined>(
     undefined
   );
@@ -36,27 +37,35 @@ export const AccountProvider = ({ children }: { children: ReactNode }) => {
   }, []);
 
   const user = session.data?.user;
+  const signedOut = !user && !session.isPending && !session.error;
+
+  if (user && remembered?.id !== user.id) {
+    setRemembered({ id: user.id, email: user.email });
+  }
+
   useEffect(() => {
     if (user) {
-      const account = { id: user.id, email: user.email };
-      void lastAccount.write(account);
-      setRemembered(account);
-    } else if (!session.isPending && !session.error) {
+      void lastAccount.write({ id: user.id, email: user.email });
+    } else if (signedOut) {
       void lastAccount.write(null);
-      setRemembered(null);
     }
-  }, [user, session.isPending, session.error]);
+  }, [user, signedOut]);
 
   const signOut = useCallback(async () => {
     await authClient.signOut();
+
     await lastAccount.write(null);
+
     setRemembered(null);
   }, []);
 
-  const account = useMemo(
-    () => (user ? { id: user.id, email: user.email } : (remembered ?? null)),
-    [user, remembered]
-  );
+  const account = useMemo(() => {
+    if (user) {
+      return { id: user.id, email: user.email };
+    }
+
+    return signedOut ? null : (remembered ?? null);
+  }, [user, signedOut, remembered]);
 
   const loading = remembered === undefined || (session.isPending && !account);
 

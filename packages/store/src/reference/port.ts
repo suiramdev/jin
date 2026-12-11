@@ -12,7 +12,7 @@ export type Row = Record<string, SqlValue>;
 
 /** Read-only access to the reference data (dictionary, conversion, strokes), ADR 0003. */
 export interface ReferenceDb {
-  query: (sql: string, params?: readonly unknown[]) => Promise<Row[]>;
+  query: (sql: string, params: readonly unknown[]) => Promise<Row[]>;
 }
 
 export class MissingFts5Error extends Error {
@@ -27,7 +27,7 @@ export class MissingFts5Error extends Error {
 }
 
 export const compileOptions = async (db: ReferenceDb) => {
-  const rows = await db.query("PRAGMA compile_options");
+  const rows = await db.query("PRAGMA compile_options", []);
 
   return rows.map((row) => String(Object.values(row)[0]));
 };

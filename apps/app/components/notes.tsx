@@ -1,15 +1,17 @@
-import { addNote, notesQuery, toCompilableQuery } from "@jin/store";
-import { Button, TextField, color, radius, space, type } from "@jin/ui";
-import { useQuery } from "@powersync/react";
+import { NOTES_QUERY, addNote } from "@jin/store/notes";
+import type { Note } from "@jin/store/schema";
+import { Button } from "@jin/ui/button";
+import { TextField } from "@jin/ui/text-field";
+import { color, radius, space, type } from "@jin/ui/tokens";
+import { usePowerSync, useQuery } from "@powersync/react";
 import { useState } from "react";
 import { FlatList, StyleSheet, Text, View } from "react-native";
-
-import { useDrizzle } from "@/lib/sync";
+import { Temporal } from "temporal-polyfill";
 
 /** The scaffold's sample record: written locally, synced through PowerSync. */
 export const Notes = ({ accountId }: { accountId: string }) => {
-  const drizzle = useDrizzle();
-  const { data: notes } = useQuery(toCompilableQuery(notesQuery(drizzle)));
+  const powersync = usePowerSync();
+  const { data: notes } = useQuery<Note>(NOTES_QUERY);
   const [draft, setDraft] = useState("");
   const [resetKey, setResetKey] = useState(0);
 
@@ -20,8 +22,10 @@ export const Notes = ({ accountId }: { accountId: string }) => {
       return;
     }
 
-    await addNote(drizzle, accountId, body);
+    await addNote(powersync, accountId, body);
+
     setDraft("");
+
     setResetKey((key) => key + 1);
   };
 
@@ -48,7 +52,8 @@ export const Notes = ({ accountId }: { accountId: string }) => {
           <View style={styles.note} testID="note">
             <Text style={styles.body}>{item.body}</Text>
             <Text style={styles.meta}>
-              {new Date(item.created_at).toLocaleString()}
+              {item.created_at &&
+                Temporal.Instant.from(item.created_at).toLocaleString()}
             </Text>
           </View>
         )}

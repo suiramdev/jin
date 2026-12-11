@@ -51,7 +51,7 @@ The streak and "today" are computed in the learner's time zone setting, which sy
 
 PowerSync replicates Postgres into SQLite on each client through its sync service, and queues local writes for upload through our own backend. Against the custom design, it removes most of the list above:
 
-- **Client store, on every target:** `@powersync/web` (wa-sqlite on OPFS, several tabs sharing one database through a shared worker), `@powersync/react-native` (2.4.x, GA; it uses `op-sqlite`, so it needs an Expo dev build, not Expo Go). PowerSync lists React Native **Web** support as beta, pairing the React Native SDK with the web SDK ([demo](https://github.com/powersync-ja/powersync-js/tree/main/demos/react-native-web-supabase-todolist)). It also has Capacitor (beta) and Tauri (alpha) SDKs. Queries go through `@powersync/drizzle-driver` (beta), so Drizzle stays the query builder (ADR 0002). Source: [powersync-js packages](https://github.com/powersync-ja/powersync-js/tree/main/packages).
+- **Client store, on every target:** `@powersync/web` (wa-sqlite on OPFS, several tabs sharing one database through a shared worker), `@powersync/react-native` (2.4.x, GA; it uses `op-sqlite`, so it needs an Expo dev build, not Expo Go). PowerSync lists React Native **Web** support as beta, pairing the React Native SDK with the web SDK ([demo](https://github.com/powersync-ja/powersync-js/tree/main/demos/react-native-web-supabase-todolist)). It also has Capacitor (beta) and Tauri (alpha) SDKs. Queries are plain SQL against PowerSync's typed schema: Prisma, the server's ORM (ADR 0002), has no PowerSync driver. Source: [powersync-js packages](https://github.com/powersync-ja/powersync-js/tree/main/packages).
 - **Ordering:** the service reads Postgres logical replication, which comes in commit order. The problem of a sequence number assigned before a late commit, which a hand-written `pull(sinceSeq)` has, does not arise.
 - **Client migrations mostly go away:** synced rows are stored as JSON, and the client schema is applied as views over them. Adding a table or column needs no client SQL migration (see Migrations).
 - **All-in-one mode is a documented pattern:** [local-only tables](https://docs.powersync.com/client-sdks/advanced/local-only-usage) that never fill the upload queue, copied into synced tables at sign-in.
@@ -63,7 +63,7 @@ What stays ours: the upload handler that writes to Postgres, the merge rules in 
 
 ### Client store
 
-- **SQLite on every client through PowerSync**, with Drizzle as the query builder. Every write goes through PowerSync's write transactions. We never open our own transactions on the SQLite connection.
+- **SQLite on every client through PowerSync**, queried with SQL through PowerSync's typed schema. Every write goes through PowerSync's write transactions. We never open our own transactions on the SQLite connection.
 - iOS (and later Android): native SQLite through `@powersync/react-native`. This database holds the learner's whole history.
 - Web (the Expo web build): `@powersync/web`, chosen through a `.web.ts` platform file. It defaults to IndexedDB, so we set the OPFS VFS explicitly (`OPFSCoopSyncVFS`), which needs no COOP/COEP headers. The app calls `navigator.storage.persist()`.
 
@@ -96,12 +96,12 @@ The PowerSync database cannot open arbitrary files, so reference data has its ow
 
 ### Migrations
 
-- **Server:** Drizzle migrations for Postgres run in the `migrate` container (ADR 0002). Schema changes are **expand, then contract**:
+- **Server:** Prisma migrations for Postgres run in the `migrate` container (ADR 0002). Schema changes are **expand, then contract**:
   1. Add the new column or table, nullable or with a default, and add it to the sync streams. Deploy the server.
   2. Ship clients that read and write it.
   3. Remove the old field only once the minimum supported client version is past it.
 - **Supported clients:** the server accepts uploads from the current schema version and the one before (N and N−1). It decodes each write with the codec for the `schemaVersion` in its `_metadata`, so writes that an older app version queued are upgraded on arrival. The codecs live in `packages/sync`, defined once. The App Store lags the web, so a web deploy must never cut off the iOS build that is live. A client older than N−1 keeps working offline, pauses sync and asks to update.
-- **Client:** synced and local-only tables need no SQL migrations, because PowerSync's client schema is views over JSON. Derived tables are caches, rebuilt when their shape changes. Reference data files are replaced, not migrated. One field list in `packages/sync` (name, logical type, codec) generates the client schema, and a test checks the Postgres Drizzle schema against it, so names and types cannot drift.
+- **Client:** synced and local-only tables need no SQL migrations, because PowerSync's client schema is views over JSON. Derived tables are caches, rebuilt when their shape changes. Reference data files are replaced, not migrated. One field list in `packages/sync` (name, logical type, codec) generates the client schema, and a test checks the Prisma schema against it, so names and types cannot drift.
 - **Without PowerSync**, the gap would be real. On Expo, `drizzle-orm/expo-sqlite` ships a bundled migrator (`useMigrations`), and `expo-sqlite` runs on the web with WASM, but the web build then needs COOP/COEP headers. Drizzle's generic `sqlite-proxy` migrator reads files with `node:fs`, which a browser does not have, so we would bundle the SQL ourselves there.
 
 ### All-in-one mode
@@ -128,7 +128,7 @@ The conflict rules above stay the same.
 ## Consequences
 
 - Sync costs us about 1,000–1,500 lines and one extra container, not a sync engine.
-- We depend on PowerSync. The React Native and web SDKs are GA. React Native Web support and the Drizzle driver are beta, so the web is the riskier target. The data stays in our Postgres and in plain SQLite on the device, and the fallback above is the way out.
+- We depend on PowerSync. The React Native and web SDKs are GA. React Native Web support is beta, so the web is the riskier target. The data stays in our Postgres and in plain SQLite on the device, and the fallback above is the way out.
 - The backend needs a JWT and JWKS endpoint for the sync service, as well as the session handling for the app (ADR 0002).
 - Postgres stays the system of record for accounts and the place devices meet. It is never on the practice path.
 - Server-side features see a copy that is only as fresh as the learner's last sync.

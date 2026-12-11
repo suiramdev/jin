@@ -3,9 +3,8 @@ import type { Context as HonoContext } from "hono";
 
 import { auth, db } from "./services";
 
-export const createContext = async (
-  context: HonoContext
-): Promise<ApiContext> => ({
-  db,
-  session: await auth.api.getSession({ headers: context.req.raw.headers }),
-});
+export const createContext = async (context: HonoContext) =>
+  ({
+    db,
+    session: await auth.api.getSession({ headers: context.req.raw.headers }),
+  }) satisfies ApiContext;

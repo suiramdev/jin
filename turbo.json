@@ -7,11 +7,27 @@
       "inputs": ["$TURBO_DEFAULT$", ".env*"],
       "outputs": ["dist/**"]
     },
-    "check-types": {},
-    "test": {},
+    "typegen": {
+      "outputs": ["prisma/generated/**"]
+    },
+    "typecheck": {
+      "dependsOn": ["^typegen", "typegen"]
+    },
+    "test": {
+      "dependsOn": ["^typegen", "typegen"]
+    },
+    "deploy": {
+      "cache": false
+    },
     "dev": {
       "cache": false,
-      "persistent": true
+      "persistent": true,
+      "dependsOn": ["^build"]
+    },
+    "start": {
+      "cache": false,
+      "persistent": true,
+      "dependsOn": ["^build"]
     }
   },
   "globalEnv": [
@@ -23,6 +39,8 @@
     "EXPO_PUBLIC_POWERSYNC_URL",
     "EXPO_PUBLIC_SERVER_URL",
     "NODE_ENV",
+    "PORT",
+    "POSTGRES_PORT",
     "POWERSYNC_AUDIENCE",
     "_VARLOCK_ENV_KEY"
   ],

@@ -46,3 +46,4 @@ yarn-error.*
 # Copied by `bun run assets`
 /public/@powersync
 /public/reference
+/public/canvaskit.wasm

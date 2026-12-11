@@ -26,6 +26,7 @@ describe("sync.upload contract", () => {
 
   test("caps a batch", () => {
     const schema = contract.sync.upload["~orpc"].inputSchema;
+
     const ops = Array.from({ length: MAX_UPLOAD_OPS + 1 }, () => ({
       op: "DELETE",
       table: "notes",

@@ -1,18 +1,23 @@
 import { describe, expect, mock, test } from "bun:test";
 
-import type { ApiClient } from "@jin/api/contract";
 import { SCHEMA_VERSION } from "@jin/sync";
-import type { CommonPowerSyncDatabase } from "@powersync/common";
 
-import { Connector, toUploadOp } from "./connector";
+import { Connector, toUploadOp, uploadQueued } from "./connector";
+import type { QueuedOp, UploadQueue } from "./connector";
 
-const fakeApi = <Input, Output>(upload: (input: Input) => Promise<Output>) =>
-  ({ sync: { upload } }) as unknown as ApiClient;
+const queueOf = (crud: QueuedOp[], complete: () => Promise<void>) =>
+  ({
+    getCrudBatch: () => Promise.resolve({ crud, complete }),
+  }) satisfies UploadQueue;
+
+const nothingUploaded = () => Promise.resolve({ applied: 0, rejected: [] });
+
+const offline = () => Promise.reject(new TypeError("Network request failed"));
 
 describe("Connector", () => {
   test("credentials point at the PowerSync service, or are null when signed out", async () => {
     const signedIn = new Connector({
-      api: fakeApi(() => Promise.resolve({})),
+      upload: nothingUploaded,
       powersyncUrl: "http://sync",
       fetchToken: () => Promise.resolve("jwt"),
     });
@@ -23,30 +28,25 @@ describe("Connector", () => {
     });
 
     const signedOut = new Connector({
-      api: fakeApi(() => Promise.resolve({})),
+      upload: nothingUploaded,
       powersyncUrl: "http://sync",
       fetchToken: () => Promise.resolve(null),
     });
 
     expect(await signedOut.fetchCredentials()).toBeNull();
   });
+});
 
+describe("uploadQueued", () => {
   test("uploads the queued batch with the schema version, then completes it", async () => {
     const upload = mock(() => Promise.resolve({ applied: 1, rejected: [] }));
     const complete = mock(() => Promise.resolve());
+
     const crud = [
       { op: "PUT", table: "notes", id: "0190-a", opData: { body: "hi" } },
     ];
 
-    const database = {
-      getCrudBatch: () => Promise.resolve({ crud, complete }),
-    } as unknown as CommonPowerSyncDatabase;
-
-    await new Connector({
-      api: fakeApi(upload),
-      powersyncUrl: "",
-      fetchToken: () => Promise.resolve(null),
-    }).uploadData(database);
+    await uploadQueued(queueOf(crud, complete), upload);
 
     expect(upload).toHaveBeenCalledWith({
       schemaVersion: SCHEMA_VERSION,
@@ -58,23 +58,13 @@ describe("Connector", () => {
 
   test("a failed upload leaves the batch queued for the next retry", async () => {
     const complete = mock(() => Promise.resolve());
-    const database = {
-      getCrudBatch: () =>
-        Promise.resolve({
-          crud: [{ op: "DELETE", table: "notes", id: "x" }],
-          complete,
-        }),
-    } as unknown as CommonPowerSyncDatabase;
 
-    const connector = new Connector({
-      api: fakeApi(() =>
-        Promise.reject(new TypeError("Network request failed"))
-      ),
-      powersyncUrl: "",
-      fetchToken: () => Promise.resolve(null),
-    });
+    const queue = queueOf(
+      [{ op: "DELETE", table: "notes", id: "x" }],
+      complete
+    );
 
-    await expect(connector.uploadData(database)).rejects.toThrow(
+    await expect(uploadQueued(queue, offline)).rejects.toThrow(
       "Network request failed"
     );
 
@@ -86,6 +76,7 @@ describe("Connector", () => {
       op: "DELETE",
       table: "notes",
       id: "x",
+      data: undefined,
     });
   });
 });

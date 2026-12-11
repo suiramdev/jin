@@ -21,7 +21,7 @@ The repository is owned by a user account, so it has only the three default issu
 
 Impact and priority are GitHub issue fields, not labels. Each is a single-select field with the options `High`, `Medium` and `Low`, pinned to every issue type and to issues without a type, and visible to everyone who can see the issue. A pull request has no fields.
 
-The fields belong to the repository owner's account, under **Settings → Planning → Issue fields**, so every repository of the account shares them. The workflow finds them by name: `Impact` and `Priority`, as `ISSUE_FIELDS` in `scripts/triage/taxonomy.ts` names them. When a field is missing, the workflow leaves it unset and logs a warning.
+The fields belong to the repository owner's account, under **Settings → Planning → Issue fields**, so every repository of the account shares them. The workflow finds them by name: `Impact` and `Priority`, as `ISSUE_FIELDS` in `packages/triage/src/taxonomy.ts` names them. When a field is missing, the workflow leaves it unset and logs a warning.
 
 ### Impact
 
@@ -43,7 +43,7 @@ Impact describes the problem, priority schedules the fix. They often agree, and 
 
 ## The labels
 
-The labels are defined in `scripts/triage/taxonomy.ts`. The `Labels` workflow creates and updates them when that file changes on `main`; it never deletes one.
+The labels are defined in `packages/triage/src/taxonomy.ts`. The `Labels` workflow creates and updates them when that file changes on `main`; it never deletes one.
 
 | Group | Labels | Meaning |
 | --- | --- | --- |
@@ -136,4 +136,4 @@ An issue is claimed in a comment and assigned by a maintainer. A contributor com
 
 ## Change the labels or fields
 
-Edit `scripts/triage/taxonomy.ts`, `plan.ts` and the tests together. `ISSUE_TYPES` in `taxonomy.ts` maps each type to an issue type, `AREAS` defines the area labels and the text the model reads for each, `ISSUE_FIELDS` names the issue fields and `LEVELS` lists their options. Update this page in the same pull request, and keep the areas in step with the feature map in `docs/product.md`. Merging the change creates or updates the labels; deleting a label is a manual step in the repository settings. The workflow never creates, renames or deletes an issue field: change the fields and their options in the account settings first, with the names the code expects.
+Edit `packages/triage/src/taxonomy.ts`, `plan.ts` and the tests together. `ISSUE_TYPES` in `taxonomy.ts` maps each type to an issue type, `AREAS` defines the area labels and the text the model reads for each, `ISSUE_FIELDS` names the issue fields and `LEVELS` lists their options. Update this page in the same pull request, and keep the areas in step with the feature map in `docs/product.md`. Merging the change creates or updates the labels; deleting a label is a manual step in the repository settings. The workflow never creates, renames or deletes an issue field: change the fields and their options in the account settings first, with the names the code expects.

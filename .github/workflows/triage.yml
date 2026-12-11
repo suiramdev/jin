@@ -82,7 +82,7 @@ jobs:
           SUBQ_API_KEY: ${{ secrets.SUBQ_API_KEY }}
           KIND: ${{ inputs.kind || ((github.event.pull_request || github.event.issue.pull_request) && 'pull-request') || 'issue' }}
           NUMBER: ${{ inputs.number || github.event.issue.number || github.event.pull_request.number }}
-        run: bun scripts/triage/main.ts "$KIND" "$NUMBER"
+        run: bun packages/triage/src/main.ts "$KIND" "$NUMBER"
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: steps.key.outputs.present == 'true'

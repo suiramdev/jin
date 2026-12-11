@@ -3,10 +3,12 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    "./button": "./src/button.tsx",
+    "./text-field": "./src/text-field.tsx",
+    "./tokens": "./src/tokens.ts"
   },
   "scripts": {
-    "check-types": "tsc --noEmit"
+    "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
     "@expo/ui": "~58.1.0",

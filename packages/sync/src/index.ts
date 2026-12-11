@@ -1,24 +1,9 @@
-/**
- * The synced tables, defined once. The client schema (packages/store) and the
- * Postgres schema (packages/db) are both checked against this list.
- */
-export type LogicalType = "text" | "integer" | "timestamp";
-
-export interface SyncedField {
-  readonly name: string;
-  readonly type: LogicalType;
-  readonly nullable: boolean;
-}
-
-export interface SyncedTable {
-  readonly name: string;
-  /** Fields besides `id`, which every synced table has as a client-generated UUIDv7. */
-  readonly fields: readonly SyncedField[];
-}
+import type { SyncedTable } from "./types";
 
 /** Bumped whenever a synced field changes. The server accepts N and N-1 (ADR 0003). */
 export const SCHEMA_VERSION = 1;
 
+/** The scaffold's one synced table. */
 export const notes = {
   name: "notes",
   fields: [
@@ -29,6 +14,10 @@ export const notes = {
   ],
 } as const satisfies SyncedTable;
 
+/**
+ * The synced tables, defined once. The client schema (packages/store) is generated from this list,
+ * and the Postgres schema (packages/db) is checked against it.
+ */
 export const syncedTables = [notes] as const satisfies readonly SyncedTable[];
 
 /** Columns the client may write. The server owns `user_id` and `deleted_at`. */

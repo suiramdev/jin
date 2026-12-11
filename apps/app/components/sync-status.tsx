@@ -1,4 +1,4 @@
-import { color, space, type } from "@jin/ui";
+import { color, space, type } from "@jin/ui/tokens";
 import { usePowerSync, useStatus } from "@powersync/react";
 import { useEffect, useState } from "react";
 import { StyleSheet, Text } from "react-native";
@@ -6,14 +6,16 @@ import { StyleSheet, Text } from "react-native";
 const usePendingUploads = () => {
   const powersync = usePowerSync();
   const [count, setCount] = useState(0);
+
   useEffect(() => {
     const abort = new AbortController();
+
     powersync.watch(
       "SELECT count(*) AS count FROM ps_crud",
       [],
       {
-        onResult: (result) =>
-          setCount(Number(result.rows?._array[0]?.count ?? 0)),
+        onResult: (counted) =>
+          setCount(Number(counted.rows?._array[0]?.count ?? 0)),
       },
       { signal: abort.signal, throttleMs: 100 }
     );
@@ -28,6 +30,7 @@ export const SyncStatus = () => {
   const status = useStatus();
   const pending = usePendingUploads();
   const connection = status.connected ? "Online" : "Offline";
+
   const queue =
     pending === 0
       ? "everything synced"

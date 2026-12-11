@@ -1,4 +1,5 @@
 import type { Row } from "../port";
+import { ReferenceQueryError, messageOf } from "./errors";
 import { REFERENCE_LOCK } from "./protocol";
 import type { PeerMessage, ReferenceRole } from "./protocol";
 
@@ -7,9 +8,12 @@ export interface LockManagerLike {
   request: (name: string, callback: () => Promise<void>) => Promise<void>;
 }
 
-/** The part of `BroadcastChannel` the coordinator uses. */
+/**
+ * The part of `BroadcastChannel` the coordinator uses. Messages are structured-cloned, never
+ * transferred, so every call passes an empty transfer list.
+ */
 export interface ChannelLike {
-  postMessage: (message: PeerMessage) => void;
+  postMessage: (message: PeerMessage, transfer: Transferable[]) => void;
   addEventListener: (
     type: "message",
     listener: (event: { data: PeerMessage }) => void
@@ -20,11 +24,13 @@ export interface ChannelLike {
   ) => void;
 }
 
+/** A database opened by the owner. */
 export interface OpenedDb {
   query: (sql: string, params: readonly unknown[]) => Row[] | Promise<Row[]>;
   close: () => void;
 }
 
+/** Everything the coordinator talks to, injectable so tests run it in memory. */
 export interface CoordinatorOptions {
   locks: LockManagerLike;
   channel: ChannelLike;
@@ -35,64 +41,59 @@ export interface CoordinatorOptions {
   requestTimeoutMs?: number;
   /** How many times a forwarded query is sent before it fails. */
   maxAttempts?: number;
-  /** How many times opening is tried after taking the lock, and the wait between tries. */
+  /** How many times opening is tried after taking the lock. */
   openAttempts?: number;
+  /** The wait before the second try to open; it grows linearly after that. */
   openRetryDelayMs?: number;
   lockName?: string;
 }
 
-export class ReferenceTimeoutError extends Error {
-  constructor(attempts: number) {
-    super(`No reference database owner answered after ${attempts} attempts.`);
-    this.name = "ReferenceTimeoutError";
-  }
-}
-
-export class ReferenceQueryError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "ReferenceQueryError";
-  }
-}
-
-type Outcome = { rows: Row[]; error?: undefined } | { error: Error };
+type Outcome =
+  | { rows: Row[]; error?: undefined }
+  | { error: ReferenceQueryError };
 
 interface Pending {
   sentAt: number;
-  sql: string;
-  params: readonly unknown[];
   resend: () => void;
   settle: (outcome: Outcome) => void;
 }
 
-const sleep = (ms: number) =>
-  new Promise((resolve) => {
-    setTimeout(resolve, ms);
-  });
+const closedError = () =>
+  new ReferenceQueryError("closed", "The reference database was closed.");
 
-const errorMessage = (error: unknown) =>
-  error instanceof Error ? error.message : String(error);
+const delay = (ms: number) => {
+  const { promise, resolve } = Promise.withResolvers<undefined>();
+
+  setTimeout(resolve, ms);
+
+  return promise;
+};
+
+const asQueryError = (cause: unknown) =>
+  cause instanceof ReferenceQueryError
+    ? cause
+    : new ReferenceQueryError("sql", messageOf(cause));
 
 /**
- * opfs-sahpool can be open in one tab at a time. The worker that holds the Web
- * Lock opens the database and answers the others over a BroadcastChannel. The
- * lock is taken inside the worker, so it is released exactly when the worker,
- * and with it the OPFS handles, goes away. A forwarded query carries a request
- * id, times out, and is sent again, so a query in flight during a handover
- * reaches the next owner (or runs locally if this worker becomes the owner).
+ * opfs-sahpool can be open in one tab at a time. The worker that holds the Web Lock opens the
+ * database and answers the others over a BroadcastChannel. The lock is taken inside the worker, so
+ * it is released exactly when the worker, and with it the OPFS handles, goes away. A forwarded
+ * query carries a request id, times out, and is sent again, so a query in flight during a handover
+ * reaches the next owner, or runs locally if this worker becomes the owner.
  */
 export class ReferenceCoordinator {
   readonly id: string;
   readonly #options: Required<Omit<CoordinatorOptions, "instanceId">>;
   readonly #pending = new Map<string, Pending>();
+  readonly #released = Promise.withResolvers<undefined>();
   #db: Promise<OpenedDb> | null = null;
   #opened = false;
-  #release: (() => void) | null = null;
   #closed = false;
   #sequence = 0;
 
   constructor(options: CoordinatorOptions) {
     this.id = options.instanceId ?? crypto.randomUUID();
+
     this.#options = {
       requestTimeoutMs: 2000,
       maxAttempts: 5,
@@ -105,58 +106,67 @@ export class ReferenceCoordinator {
     this.#options.channel.addEventListener("message", this.#onMessage);
   }
 
-  get role(): ReferenceRole {
+  get role() {
+    const roles = {
+      closed: "peer",
+      opening: "opening",
+      open: "owner",
+    } as const satisfies Record<string, ReferenceRole>;
+
     if (this.#db === null) {
-      return "peer";
+      return roles.closed;
     }
 
-    return this.#opened ? "owner" : "opening";
+    return this.#opened ? roles.open : roles.opening;
   }
 
   /**
-   * Queues for the lock. Resolves once this instance is the owner, or never if it stays a peer.
-   * If the database cannot be opened, the lock goes to the next tab rather than being held uselessly.
+   * Queues for the lock. Resolves once this instance is the owner, or never if it stays a peer. If
+   * the database cannot be opened, the lock goes to the next tab rather than being held uselessly,
+   * and this instance queues for it again behind that tab.
    */
-  start(): Promise<void> {
-    return new Promise((resolve) => {
-      void this.#options.locks.request(this.#options.lockName, async () => {
-        if (this.#closed) {
-          return;
-        }
+  start() {
+    const owned = Promise.withResolvers<undefined>();
 
-        this.#db = this.#openWithRetry();
-        const held = this.#holdLock();
+    this.#queueForLock(owned.resolve);
 
-        try {
-          await this.#db;
-          this.#opened = true;
-          this.#options.channel.postMessage({
-            type: "owner",
-            from: this.id,
-            at: Date.now(),
-          });
+    return owned.promise;
+  }
 
-          this.#resendPending(Number.POSITIVE_INFINITY);
-          resolve();
-        } catch {
-          this.#db = null;
+  #queueForLock(becameOwner: (value: undefined) => void) {
+    void this.#options.locks.request(this.#options.lockName, async () => {
+      if (this.#closed) {
+        return;
+      }
 
-          return;
-        }
+      this.#db = this.#openWithRetry();
 
-        await held;
-      });
+      try {
+        await this.#db;
+      } catch {
+        this.#db = null;
+
+        this.#queueForLock(becameOwner);
+
+        return;
+      }
+
+      this.#opened = true;
+
+      this.#options.channel.postMessage(
+        { type: "owner", from: this.id, at: Date.now() },
+        []
+      );
+
+      this.#resendPending(Number.POSITIVE_INFINITY);
+
+      becameOwner(undefined);
+
+      await this.#released.promise;
     });
   }
 
-  /** Settles when `close` releases it; the Web Lock is held until then. */
-  #holdLock(): Promise<void> {
-    return new Promise((resolve) => {
-      this.#release = resolve;
-    });
-  }
-
-  query(sql: string, params: readonly unknown[] = []): Promise<Row[]> {
+  query(sql: string, params: readonly unknown[]) {
     if (this.#db) {
       return this.#queryLocally(sql, params);
     }
@@ -165,126 +175,60 @@ export class ReferenceCoordinator {
   }
 
   /** Releases the lock and the database, as a closing tab would. */
-  close() {
+  async close() {
     this.#closed = true;
+
     this.#options.channel.removeEventListener("message", this.#onMessage);
 
     for (const pending of this.#pending.values()) {
-      pending.settle({
-        error: new ReferenceQueryError("The reference database was closed."),
-      });
+      pending.settle({ error: closedError() });
     }
 
     this.#pending.clear();
+
     const db = this.#db;
+
     this.#db = null;
     this.#opened = false;
-    void db?.then((opened) => opened.close()).catch(() => null);
-    this.#release?.();
+
+    this.#released.resolve(undefined);
+
+    if (db) {
+      const opened = await db;
+
+      opened.close();
+    }
   }
 
-  /** Retries because the previous owner's handles may not be released yet right after a handover. */
-  async #openWithRetry(): Promise<OpenedDb> {
-    let lastError: unknown;
+  #openWithRetry() {
+    const { open, openAttempts, openRetryDelayMs } = this.#options;
+    let attempt = open();
 
-    for (let attempt = 1; attempt <= this.#options.openAttempts; attempt += 1) {
-      try {
-        return await this.#options.open();
-      } catch (error) {
-        lastError = error;
-        await sleep(this.#options.openRetryDelayMs * attempt);
-      }
+    for (let retry = 1; retry < openAttempts; retry += 1) {
+      attempt = attempt.catch(async () => {
+        await delay(openRetryDelayMs * retry);
+
+        return open();
+      });
     }
 
-    throw lastError;
+    return attempt;
   }
 
-  async #queryLocally(sql: string, params: readonly unknown[]): Promise<Row[]> {
+  async #queryLocally(sql: string, params: readonly unknown[]) {
     const db = this.#db;
 
     if (!db) {
       return this.#forward(sql, params);
     }
 
-    try {
-      const opened = await db;
+    const opened = await db;
 
+    try {
       return await opened.query(sql, params);
     } catch (error) {
-      throw new ReferenceQueryError(errorMessage(error));
+      throw asQueryError(error);
     }
-  }
-
-  /**
-   * Sends the query to the owner with a fresh id per attempt, so a late answer to an earlier
-   * attempt is ignored. Runs it locally instead if this worker became the owner while it waited.
-   */
-  #forward(sql: string, params: readonly unknown[]): Promise<Row[]> {
-    return new Promise<Row[]>((resolve, reject) => {
-      let attempts = 0;
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      let requestId = "";
-
-      const settle: Pending["settle"] = (outcome) => {
-        clearTimeout(timer);
-        this.#pending.delete(requestId);
-
-        if (outcome.error === undefined) {
-          resolve(outcome.rows);
-        } else {
-          reject(outcome.error);
-        }
-      };
-
-      const send = () => {
-        this.#pending.delete(requestId);
-        clearTimeout(timer);
-
-        if (this.#closed) {
-          settle({
-            error: new ReferenceQueryError(
-              "The reference database was closed."
-            ),
-          });
-
-          return;
-        }
-
-        if (this.#db) {
-          void this.#settleLocally(sql, params, settle);
-
-          return;
-        }
-
-        if (attempts >= this.#options.maxAttempts) {
-          settle({ error: new ReferenceTimeoutError(attempts) });
-
-          return;
-        }
-
-        attempts += 1;
-        requestId = `${this.id}:${(this.#sequence += 1)}`;
-        this.#pending.set(requestId, {
-          sentAt: Date.now(),
-          sql,
-          params,
-          resend: send,
-          settle,
-        });
-
-        this.#options.channel.postMessage({
-          type: "query",
-          id: requestId,
-          from: this.id,
-          sql,
-          params,
-        });
-
-        timer = setTimeout(send, this.#options.requestTimeoutMs);
-      };
-
-      send();
-    });
   }
 
   async #settleLocally(
@@ -295,53 +239,118 @@ export class ReferenceCoordinator {
     try {
       settle({ rows: await this.#queryLocally(sql, params) });
     } catch (error) {
-      // SAFETY: #queryLocally only rejects with a ReferenceQueryError or a ReferenceTimeoutError.
-      settle({ error: error as Error });
+      settle({ error: asQueryError(error) });
     }
   }
 
-  /**
-   * Resends the requests sent before `before`; later ones already reach the current owner.
-   * Iterates over a copy because a resend replaces its entry in the map.
-   */
-  #resendPending(before: number) {
-    const snapshot = [...this.#pending.values()];
+  #forward(sql: string, params: readonly unknown[]) {
+    const answered = Promise.withResolvers<Row[]>();
+    let attempts = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let requestId = "";
 
-    for (const pending of snapshot) {
-      if (pending.sentAt < before) {
-        pending.resend();
+    const settle = (outcome: Outcome) => {
+      clearTimeout(timer);
+
+      this.#pending.delete(requestId);
+
+      if (outcome.error === undefined) {
+        answered.resolve(outcome.rows);
+      } else {
+        answered.reject(outcome.error);
       }
+    };
+
+    const send = () => {
+      this.#pending.delete(requestId);
+
+      clearTimeout(timer);
+
+      if (this.#closed) {
+        settle({ error: closedError() });
+
+        return;
+      }
+
+      if (this.#db) {
+        void this.#settleLocally(sql, params, settle);
+
+        return;
+      }
+
+      if (attempts >= this.#options.maxAttempts) {
+        settle({
+          error: new ReferenceQueryError(
+            "timeout",
+            `No reference database owner answered after ${attempts} attempts.`
+          ),
+        });
+
+        return;
+      }
+
+      attempts += 1;
+
+      this.#sequence += 1;
+
+      requestId = `${this.id}:${this.#sequence}`;
+
+      this.#pending.set(requestId, {
+        sentAt: Date.now(),
+        resend: send,
+        settle,
+      });
+
+      this.#options.channel.postMessage(
+        { type: "query", id: requestId, from: this.id, sql, params },
+        []
+      );
+
+      timer = setTimeout(send, this.#options.requestTimeoutMs);
+    };
+
+    send();
+
+    return answered.promise;
+  }
+
+  #resendPending(before: number) {
+    const sentBefore = [...this.#pending.values()].filter(
+      (pending) => pending.sentAt < before
+    );
+
+    for (const pending of sentBefore) {
+      pending.resend();
     }
   }
 
-  /** When a new owner is ready, what may have gone to the old one is resent now, not at its timeout. */
-  readonly #onMessage = ({ data }: { data: PeerMessage }) => {
-    switch (data.type) {
+  readonly #onMessage = ({ data: message }: { data: PeerMessage }) => {
+    switch (message.type) {
       case "query": {
         if (this.#db) {
-          void this.#answer(data);
+          void this.#answer(message);
         }
 
         return;
       }
       case "result": {
-        if (data.to === this.id) {
-          this.#pending.get(data.id)?.settle({ rows: data.rows });
+        if (message.to === this.id) {
+          this.#pending.get(message.id)?.settle({ rows: message.rows });
         }
 
         return;
       }
       case "error": {
-        if (data.to === this.id) {
-          this.#pending
-            .get(data.id)
-            ?.settle({ error: new ReferenceQueryError(data.message) });
+        if (message.to === this.id) {
+          this.#pending.get(message.id)?.settle({
+            error: new ReferenceQueryError("sql", message.message),
+          });
         }
 
         return;
       }
       case "owner": {
-        this.#resendPending(data.at);
+        this.#resendPending(message.at);
 
         break;
       }
@@ -350,21 +359,17 @@ export class ReferenceCoordinator {
   };
 
   async #answer(request: Extract<PeerMessage, { type: "query" }>) {
+    const { id, from: to } = request;
+
     try {
       const rows = await this.#queryLocally(request.sql, request.params);
-      this.#options.channel.postMessage({
-        type: "result",
-        id: request.id,
-        to: request.from,
-        rows,
-      });
+
+      this.#options.channel.postMessage({ type: "result", id, to, rows }, []);
     } catch (error) {
-      this.#options.channel.postMessage({
-        type: "error",
-        id: request.id,
-        to: request.from,
-        message: errorMessage(error),
-      });
+      this.#options.channel.postMessage(
+        { type: "error", id, to, message: messageOf(error) },
+        []
+      );
     }
   }
 }

@@ -4,8 +4,8 @@ on:
   push:
     branches: [main]
     paths:
-      - scripts/triage/taxonomy.ts
-      - scripts/triage/sync-labels.ts
+      - packages/triage/src/taxonomy.ts
+      - packages/triage/src/sync-labels.ts
   workflow_dispatch:
 
 permissions:
@@ -30,4 +30,4 @@ jobs:
       - name: Create, update and rename the labels
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: bun scripts/triage/sync-labels.ts
+        run: bun packages/triage/src/sync-labels.ts

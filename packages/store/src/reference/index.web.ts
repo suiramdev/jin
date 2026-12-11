@@ -1,22 +1,14 @@
 import { assertFts5 } from "./port";
 import type { ReferenceDb, Row } from "./port";
-import type { ReferenceRole, TabRequest, TabResponse } from "./web/protocol";
+import type { TabRequest, TabResponse } from "./web/protocol";
 
-export type { ReferenceRole } from "./web/protocol";
-
-export { MissingFts5Error, assertFts5, compileOptions } from "./port";
-export type { ReferenceDb, Row } from "./port";
-
-/** Built by `bun run build:worker` in packages/store. */
 const WORKER_URL = "/reference/worker.js";
 
-type Waiter = (response: TabResponse) => void;
+type WithoutId<Request> = Request extends unknown ? Omit<Request, "id"> : never;
 
+const waiters = new Map<number, (response: TabResponse) => void>();
 let worker: Worker | null = null;
-const waiters = new Map<number, Waiter>();
 let nextId = 0;
-
-type WithoutId<T> = T extends unknown ? Omit<T, "id"> : never;
 
 const hasRows = (
   response: TabResponse
@@ -24,39 +16,56 @@ const hasRows = (
 
 const hasStatus = (
   response: TabResponse
-): response is Extract<TabResponse, { status: unknown }> =>
+): response is Extract<TabResponse, { status: { role: string } }> =>
   "status" in response;
 
-const call = (request: WithoutId<TabRequest>) => {
-  if (!worker) {
-    worker = new Worker(WORKER_URL, { type: "module", name: "jin-reference" });
-    worker.addEventListener(
-      "message",
-      ({ data }: MessageEvent<TabResponse>) => {
-        waiters.get(data.id)?.(data);
-        waiters.delete(data.id);
-      }
-    );
+const referenceWorker = () => {
+  if (worker) {
+    return worker;
   }
 
-  nextId += 1;
-  const id = nextId;
-  const target = worker;
-
-  return new Promise<TabResponse>((resolve) => {
-    waiters.set(id, resolve);
-    // SAFETY: a request without its id, given back an id, is a TabRequest; TypeScript cannot see through the distributive Omit.
-    target.postMessage({ ...request, id } as TabRequest);
+  const started = new Worker(WORKER_URL, {
+    type: "module",
+    name: "jin-reference",
   });
+
+  started.addEventListener(
+    "message",
+    ({ data: response }: MessageEvent<TabResponse>) => {
+      waiters.get(response.id)?.(response);
+
+      waiters.delete(response.id);
+    }
+  );
+
+  worker = started;
+
+  return started;
+};
+
+const call = (request: WithoutId<TabRequest>) => {
+  const target = referenceWorker();
+  const answered = Promise.withResolvers<TabResponse>();
+
+  nextId += 1;
+
+  waiters.set(nextId, answered.resolve);
+
+  // SAFETY: a request without its id, given back an id, is a TabRequest; TypeScript cannot see through the distributive Omit.
+  const withId = { ...request, id: nextId } as TabRequest;
+
+  target.postMessage(withId, []);
+
+  return answered.promise;
 };
 
 /**
- * Web: the official SQLite WASM build on opfs-sahpool, in a worker. One tab owns
- * the file; the others forward queries to it (see web/coordinator.ts).
+ * Web: the official SQLite WASM build on opfs-sahpool, in a worker. One tab owns the file; the
+ * others forward queries to it (see web/coordinator.ts).
  */
-export const openReferenceDb = async (): Promise<ReferenceDb> => {
-  const db: ReferenceDb = {
-    query: async (sql, params = []) => {
+export const openReferenceDb = async () => {
+  const db = {
+    query: async (sql, params) => {
       const response = await call({ type: "query", sql, params });
 
       if (!response.ok) {
@@ -65,14 +74,15 @@ export const openReferenceDb = async (): Promise<ReferenceDb> => {
 
       return hasRows(response) ? response.rows : [];
     },
-  };
+  } satisfies ReferenceDb;
 
   await assertFts5(db);
 
   return db;
 };
 
-export const referenceRole = async (): Promise<ReferenceRole | "native"> => {
+/** Which tab owns the reference database: this one, another one, or none yet. */
+export const referenceRole = async () => {
   const response = await call({ type: "status" });
 
   return response.ok && hasStatus(response) ? response.status.role : "peer";

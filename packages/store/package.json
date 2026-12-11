@@ -3,25 +3,29 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts",
+    "./connector": "./src/connector.ts",
+    "./database": {
+      "browser": "./src/database.web.ts",
+      "default": "./src/database.ts"
+    },
+    "./notes": "./src/notes.ts",
+    "./schema": "./src/schema.ts",
     "./reference": {
       "browser": "./src/reference/index.web.ts",
       "default": "./src/reference/index.ts"
     }
   },
   "scripts": {
-    "build:worker": "bun scripts/build-worker.ts",
-    "check-types": "tsc --noEmit",
-    "test": "bun test",
-    "test:e2e": "node --import tsx --test e2e/*.e2e.test.ts"
+    "build": "powersync-web copy-assets --output ../../apps/app/public && bun build ./src/reference/web/worker.ts --outfile ../../apps/app/public/reference/worker.js --target browser --format esm --minify && cp node_modules/@sqlite.org/sqlite-wasm/dist/sqlite3.wasm ../../apps/app/public/reference/sqlite3.wasm",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test"
   },
   "dependencies": {
     "@jin/api": "workspace:*",
     "@jin/sync": "workspace:*",
     "@powersync/common": "catalog:",
-    "@powersync/drizzle-driver": "0.8.0",
     "@sqlite.org/sqlite-wasm": "3.55.0-build1",
-    "drizzle-orm": "catalog:",
+    "temporal-polyfill": "^1.0.9",
     "uuidv7": "^1.2.1"
   },
   "devDependencies": {
@@ -33,7 +37,8 @@
     "@powersync/web": "2.7.2",
     "@types/bun": "catalog:",
     "tsx": "^4.21.0",
-    "typescript": "^6.0.3"
+    "typescript": "^6.0.3",
+    "zod": "catalog:"
   },
   "peerDependencies": {
     "@op-engineering/op-sqlite": "*",

@@ -7,6 +7,7 @@ COPY . .
 RUN --mount=type=cache,target=/root/.bun/install/cache \
   bun install --frozen-lockfile --ignore-scripts --filter server --filter @jin/db
 RUN bunx varlock codegen --path apps/server && bunx varlock codegen --path packages/db
+RUN cd packages/db && bunx prisma generate
 
 ENV NODE_ENV=production
 RUN cd apps/server && bun run build

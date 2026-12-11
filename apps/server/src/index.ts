@@ -2,7 +2,6 @@ import { router } from "@jin/api/router";
 import { webOrigins } from "@jin/auth";
 import { OpenAPIHandler } from "@orpc/openapi/fetch";
 import { OpenAPIReferencePlugin } from "@orpc/openapi/plugins";
-import { onError } from "@orpc/server";
 import { RPCHandler } from "@orpc/server/fetch";
 import { ZodToJsonSchemaConverter } from "@orpc/zod/zod4";
 import { initLogger } from "evlog";
@@ -36,7 +35,8 @@ app.use(
 
 app.use("*", async (c, next) => {
   await identifyUser(c.get("log"), c.req.raw.headers, c.req.path);
-  await next();
+
+  return next();
 });
 
 app.use(
@@ -51,25 +51,27 @@ app.use(
 
 app.on(["POST", "GET"], "/api/auth/*", (c) => auth.handler(c.req.raw));
 
+const logFailure = async <Outcome>(next: () => Promise<Outcome>) => {
+  try {
+    return await next();
+  } catch (error) {
+    console.error(error);
+
+    throw error;
+  }
+};
+
 export const apiHandler = new OpenAPIHandler(router, {
   plugins: [
     new OpenAPIReferencePlugin({
       schemaConverters: [new ZodToJsonSchemaConverter()],
     }),
   ],
-  interceptors: [
-    onError((error) => {
-      console.error(error);
-    }),
-  ],
+  interceptors: [({ next }) => logFailure(next)],
 });
 
 export const rpcHandler = new RPCHandler(router, {
-  interceptors: [
-    onError((error) => {
-      console.error(error);
-    }),
-  ],
+  interceptors: [({ next }) => logFailure(next)],
 });
 
 app.use("/*", async (c, next) => {
@@ -93,7 +95,7 @@ app.use("/*", async (c, next) => {
     return c.newResponse(apiResult.response.body, apiResult.response);
   }
 
-  await next();
+  return next();
 });
 
 app.get("/", (c) => c.text("OK"));

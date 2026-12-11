@@ -1,4 +1,5 @@
-import { Button, color, space, type } from "@jin/ui";
+import { Button } from "@jin/ui/button";
+import { color, space, type } from "@jin/ui/tokens";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 
 import { AuthForm } from "@/components/auth-form";

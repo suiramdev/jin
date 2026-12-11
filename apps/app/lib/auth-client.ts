@@ -20,7 +20,7 @@ export const authClient = createAuthClient({
 
 /** A short-lived JWT for the PowerSync service. Throws when the server is unreachable. */
 export const fetchPowerSyncToken = async () => {
-  const { data, error } = await authClient.token();
+  const { data: issued, error } = await authClient.token();
 
   if (error) {
     if (error.status === 401) {
@@ -30,5 +30,5 @@ export const fetchPowerSyncToken = async () => {
     throw new Error(error.message ?? `Token request failed (${error.status})`);
   }
 
-  return data?.token ?? null;
+  return issued?.token ?? null;
 };

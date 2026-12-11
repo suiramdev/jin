@@ -1,10 +1,3 @@
-/**
- * End to end, against the running backend (`bun run services:up` and the server):
- * two devices of one learner, built on the same Connector and schema as the app,
- * with PowerSync's Node SDK standing in for the iOS and web SQLite.
- *
- * Run with `bun run test:e2e` from packages/store. Needs Node 24 (node:sqlite).
- */
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -15,10 +8,13 @@ import type { ApiClient } from "@jin/api/contract";
 import { createORPCClient } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
 import { PowerSyncDatabase } from "@powersync/node";
+import { Temporal } from "temporal-polyfill";
+import { z } from "zod";
 
 import { Connector } from "../src/connector";
-import { addNote, notesQuery, toDrizzle } from "../src/notes";
+import { NOTES_QUERY, addNote } from "../src/notes";
 import { AppSchema } from "../src/schema";
+import type { Note } from "../src/schema";
 
 const SERVER_URL = process.env.E2E_SERVER_URL ?? "http://localhost:3000";
 const POWERSYNC_URL = process.env.E2E_POWERSYNC_URL ?? "http://localhost:8090";
@@ -26,13 +22,17 @@ const ORIGIN = process.env.E2E_ORIGIN ?? "http://localhost:8081";
 const dataDir = mkdtempSync(path.join(tmpdir(), "jin-e2e-"));
 const opened: PowerSyncDatabase[] = [];
 
+const signUpResponse = z.object({ user: z.object({ id: z.string() }) });
+const tokenResponse = z.object({ token: z.string().optional() });
+
 interface Account {
   id: string;
   cookie: string;
 }
 
-const signUp = async (): Promise<Account> => {
+const signUp = async () => {
   const email = `e2e-${crypto.randomUUID()}@example.com`;
+
   const response = await fetch(`${SERVER_URL}/api/auth/sign-up/email`, {
     method: "POST",
     headers: { "content-type": "application/json", origin: ORIGIN },
@@ -44,29 +44,92 @@ const signUp = async (): Promise<Account> => {
   });
 
   assert.equal(response.status, 200, await response.clone().text());
-  const body = (await response.json()) as { user: { id: string } };
+
+  const { user } = signUpResponse.parse(await response.json());
+
   const cookie = response.headers
     .getSetCookie()
     .map((header) => header.split(";")[0])
     .join("; ");
 
-  return { id: body.user.id, cookie };
+  return { id: user.id, cookie } satisfies Account;
 };
 
-const apiFor = (account: Account): ApiClient =>
-  createORPCClient(
+const apiFor = (account: Account) => {
+  const client: ApiClient = createORPCClient(
     new RPCLink({
       url: `${SERVER_URL}/rpc`,
       headers: { cookie: account.cookie, origin: ORIGIN },
     })
   );
 
+  return client;
+};
+
 const tokenFor = (account: Account) => async () => {
   const response = await fetch(`${SERVER_URL}/api/auth/token`, {
     headers: { cookie: account.cookie, origin: ORIGIN },
   });
 
-  return ((await response.json()) as { token?: string }).token ?? null;
+  return tokenResponse.parse(await response.json()).token ?? null;
+};
+
+const pendingUploads = async (powersync: PowerSyncDatabase) => {
+  const row = await powersync.get<{ count: number }>(
+    "SELECT count(*) AS count FROM ps_crud"
+  );
+
+  return Number(row.count);
+};
+
+const uploaded = (powersync: PowerSyncDatabase) => {
+  const done = Promise.withResolvers<undefined>();
+
+  const check = async () => {
+    if ((await pendingUploads(powersync)) === 0) {
+      stopListening();
+
+      done.resolve(undefined);
+    }
+  };
+
+  const stopListening = powersync.registerListener({
+    statusChanged: () => {
+      check().catch(done.reject);
+    },
+  });
+
+  check().catch(done.reject);
+
+  return done.promise;
+};
+
+const notesWhen = (
+  powersync: PowerSyncDatabase,
+  ready: (notes: Note[]) => boolean
+) => {
+  const seen = Promise.withResolvers<Note[]>();
+  const watching = new AbortController();
+
+  powersync.watch(
+    NOTES_QUERY,
+    [],
+    {
+      onResult: (results) => {
+        const notes: Note[] = results.rows?._array ?? [];
+
+        if (ready(notes)) {
+          watching.abort();
+
+          seen.resolve(notes);
+        }
+      },
+      onError: seen.reject,
+    },
+    { signal: watching.signal }
+  );
+
+  return seen.promise;
 };
 
 const device = async (account: Account, name: string) => {
@@ -80,56 +143,27 @@ const device = async (account: Account, name: string) => {
   });
 
   opened.push(powersync);
+
   const connector = new Connector({
-    api: apiFor(account),
+    upload: apiFor(account).sync.upload,
     powersyncUrl: POWERSYNC_URL,
     fetchToken: tokenFor(account),
   });
 
   const goOnline = async () => {
     await powersync.connect(connector);
+
     await powersync.waitForFirstSync();
   };
 
   await goOnline();
-  const drizzle = toDrizzle(powersync);
 
   return {
-    drizzle,
+    powersync,
     goOnline,
     goOffline: () => powersync.disconnect(),
-    notes: () => notesQuery(drizzle),
-    pendingUploads: async () => {
-      const row = await powersync.get<{ count: number }>(
-        "SELECT count(*) AS count FROM ps_crud"
-      );
-
-      return Number(row.count);
-    },
+    notes: () => powersync.getAll<Note>(NOTES_QUERY),
   };
-};
-
-const eventually = async <T>(
-  read: () => Promise<T>,
-  done: (value: T) => boolean,
-  timeoutMs = 15_000
-) => {
-  const deadline = Date.now() + timeoutMs;
-  let value = await read();
-
-  while (!done(value)) {
-    if (Date.now() > deadline) {
-      assert.fail(`Timed out waiting; last value: ${JSON.stringify(value)}`);
-    }
-
-    await new Promise((resolve) => {
-      setTimeout(resolve, 200);
-    });
-
-    value = await read();
-  }
-
-  return value;
 };
 
 after(async () => {
@@ -139,68 +173,98 @@ after(async () => {
 describe("sync, end to end", () => {
   test("a note written offline on one device reaches the other after reconnecting", async () => {
     const learner = await signUp();
+
     const phone = await device(learner, "phone");
+
     const laptop = await device(learner, "laptop");
 
     await phone.goOffline();
-    const id = await addNote(phone.drizzle, learner.id, "written offline");
-    assert.equal(await phone.pendingUploads(), 1);
-    const written = await phone.notes();
+
+    const id = await addNote(phone.powersync, learner.id, "written offline");
+
+    assert.equal(
+      await pendingUploads(phone.powersync),
+      1,
+      "the write is queued"
+    );
+
+    assert.equal(
+      phone.powersync.currentStatus.connected,
+      false,
+      "and cannot leave the phone"
+    );
+
+    const local = await phone.notes();
+
     assert.deepEqual(
-      written.map((note) => note.body),
+      local.map((note) => note.body),
       ["written offline"],
       "the write is readable locally at once"
     );
 
-    await new Promise((resolve) => {
-      setTimeout(resolve, 1000);
-    });
-
-    assert.deepEqual(
-      await laptop.notes(),
-      [],
-      "nothing leaves the phone while it is offline"
-    );
+    assert.deepEqual(await laptop.notes(), [], "the laptop has nothing yet");
 
     await phone.goOnline();
-    await eventually(phone.pendingUploads, (count) => count === 0);
-    const seen = await eventually(laptop.notes, (notes) => notes.length === 1);
-    assert.equal(seen[0]?.id, id);
-    assert.equal(seen[0]?.body, "written offline");
-    assert.equal(seen[0]?.user_id, learner.id);
+
+    await uploaded(phone.powersync);
+
+    const [seen] = await notesWhen(
+      laptop.powersync,
+      (notes) => notes.length === 1
+    );
+
+    assert.equal(seen?.id, id);
+
+    assert.equal(seen?.body, "written offline");
+
+    assert.equal(seen?.user_id, learner.id);
   });
 
   test("another learner never receives the note and cannot overwrite it", async () => {
     const owner = await signUp();
+
     const ownerDevice = await device(owner, "owner");
-    const id = await addNote(ownerDevice.drizzle, owner.id, "mine");
-    await eventually(ownerDevice.pendingUploads, (count) => count === 0);
+
+    const id = await addNote(ownerDevice.powersync, owner.id, "mine");
+
+    await uploaded(ownerDevice.powersync);
 
     const stranger = await signUp();
+
     const strangerDevice = await device(stranger, "stranger");
+
     assert.deepEqual(await strangerDevice.notes(), []);
 
-    const result = await apiFor(stranger).sync.upload({
+    const overwrite = await apiFor(stranger).sync.upload({
       ops: [
         {
           op: "PUT",
           table: "notes",
           id,
-          data: { body: "overwritten", created_at: new Date().toISOString() },
+          data: {
+            body: "overwritten",
+            created_at: Temporal.Now.instant().toString(),
+          },
         },
       ],
     });
 
-    assert.deepEqual(result.rejected, []);
+    assert.deepEqual(overwrite, { applied: 0, rejected: [] });
 
     const second = await device(owner, "owner-second");
-    const notes = await eventually(second.notes, (rows) => rows.length === 1);
-    assert.equal(notes[0]?.body, "mine");
+
+    const [note] = await notesWhen(
+      second.powersync,
+      (notes) => notes.length === 1
+    );
+
+    assert.equal(note?.body, "mine");
   });
 
   test("an invalid write is rejected, not retried forever", async () => {
     const learner = await signUp();
-    const result = await apiFor(learner).sync.upload({
+
+    const invalid = await apiFor(learner).sync.upload({
       ops: [
         {
           op: "PUT",
@@ -211,14 +275,15 @@ describe("sync, end to end", () => {
       ],
     });
 
-    assert.equal(result.applied, 0);
-    assert.equal(result.rejected.length, 1);
+    assert.equal(invalid.applied, 0);
+
+    assert.equal(invalid.rejected.length, 1);
   });
 
   test("uploads need a session", async () => {
-    const anonymous = createORPCClient(
+    const anonymous: ApiClient = createORPCClient(
       new RPCLink({ url: `${SERVER_URL}/rpc` })
-    ) as ApiClient;
+    );
 
     await assert.rejects(
       anonymous.sync.upload({ ops: [] }),

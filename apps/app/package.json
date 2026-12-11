@@ -4,14 +4,10 @@
   "private": true,
   "main": "expo-router/entry",
   "scripts": {
-    "dev": "bun scripts/dev.ts",
-    "ios": "expo run:ios",
-    "web": "expo start --web",
-    "build": "bun run assets && expo export --platform web --clear",
-    "assets": "powersync-web copy-assets --output public && bun run --cwd ../../packages/store build:worker",
-    "prebuild": "expo prebuild",
-    "check-types": "tsc --noEmit",
-    "env:generate": "varlock codegen"
+    "dev": "xcrun simctl list devices available 2>/dev/null | grep -q iPhone && expo run:ios || (echo 'No iOS simulator is available, or the iOS build failed: running the web app only, at http://localhost:8081.' && expo start --web)",
+    "start": "expo start --web",
+    "build": "setup-skia-web public && expo export --platform web --clear && bun build ./web/service-worker.ts --outfile dist/service-worker.src.js --target browser --minify && workbox injectManifest workbox.config.json && rm dist/service-worker.src.js",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@better-auth/expo": "catalog:",
@@ -43,7 +39,6 @@
     "expo-router": "~58.0.34",
     "expo-secure-store": "~58.0.3",
     "expo-splash-screen": "~58.0.15",
-    "expo-status-bar": "~58.0.5",
     "expo-system-ui": "~58.0.7",
     "expo-web-browser": "~58.1.0",
     "react": "19.3.0",
@@ -55,6 +50,7 @@
     "react-native-screens": "~4.31.0",
     "react-native-web": "~0.21.4",
     "react-native-worklets": "0.13.0",
+    "temporal-polyfill": "^1.0.9",
     "varlock": "catalog:"
   },
   "devDependencies": {
@@ -62,6 +58,11 @@
     "@types/bun": "catalog:",
     "@types/react": "~19.3.0",
     "babel-preset-expo": "~58.0.28",
-    "typescript": "~6.0.3"
+    "typescript": "~6.0.3",
+    "workbox-cli": "7.4.1",
+    "workbox-core": "7.4.1",
+    "workbox-precaching": "7.4.1",
+    "workbox-routing": "7.4.1",
+    "workbox-strategies": "7.4.1"
   }
 }

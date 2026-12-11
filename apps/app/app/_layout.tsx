@@ -1,10 +1,10 @@
-import { color } from "@jin/ui";
+import { color } from "@jin/ui/tokens";
 import { Stack } from "expo-router";
-import { StatusBar } from "expo-status-bar";
-import { StyleSheet } from "react-native";
+import { StatusBar, StyleSheet } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
+import { UpdatePrompt } from "@/components/update-prompt";
 import { AccountProvider } from "@/lib/account";
 
 export default function RootLayout() {
@@ -12,7 +12,8 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <GestureHandlerRootView style={styles.root}>
         <AccountProvider>
-          <StatusBar style="dark" />
+          <StatusBar barStyle="dark-content" />
+          <UpdatePrompt />
           <Stack
             screenOptions={{ contentStyle: { backgroundColor: color.surface } }}
           >

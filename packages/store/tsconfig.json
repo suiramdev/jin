@@ -5,5 +5,5 @@
     "lib": ["ESNext", "DOM", "WebWorker"],
     "types": ["bun"]
   },
-  "include": ["src/**/*.ts"]
+  "include": ["src/**/*.ts", "e2e/**/*.ts"]
 }

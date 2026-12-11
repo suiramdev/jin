@@ -16,6 +16,8 @@ ARG EXPO_PUBLIC_POWERSYNC_URL
 ENV NODE_ENV=production \
   EXPO_PUBLIC_SERVER_URL=$EXPO_PUBLIC_SERVER_URL \
   EXPO_PUBLIC_POWERSYNC_URL=$EXPO_PUBLIC_POWERSYNC_URL
+# The store build copies the PowerSync and reference workers into apps/app/public.
+RUN cd packages/store && bun run build
 RUN cd apps/app && bun run build
 
 FROM nginx:1.29-alpine AS runner
