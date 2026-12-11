@@ -38,6 +38,35 @@ jobs:
       - name: Unit tests
         run: bun run test
 
+  migrations:
+    name: Migrations match the schema
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: package.json
+
+      - run: bun install --frozen-lockfile
+
+      # Prisma's shadow reset leaves the `powersync` publication behind, so each run needs a new database.
+      - name: Start Postgres with an empty shadow database
+        run: |
+          docker compose up -d --wait postgres
+          docker compose exec -T postgres createdb -U postgres jin_shadow
+
+      # Replays the migrations into the shadow database and diffs the result against the Prisma
+      # schema. Exit code 2 means they disagree: run `bunx prisma migrate dev` and commit the migration.
+      - name: Diff the migrations against the schema
+        working-directory: packages/db
+        env:
+          SHADOW_DATABASE_URL: postgresql://postgres:jin-dev-only@localhost:5432/jin_shadow
+        run: bunx prisma migrate diff --from-migrations prisma/migrations --to-schema prisma/schema --exit-code
+
   e2e:
     name: Sync end to end
     runs-on: ubuntu-latest
