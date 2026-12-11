@@ -1,4 +1,4 @@
-# 0001. Client platform: one web client, Capacitor for iOS
+# 0001. Client platform: React Native with Expo, on iOS and the web
 
 - Status: Proposed
 - Date: 2026-12-11
@@ -9,69 +9,72 @@
 jin needs one codebase that ships on iOS and on the web, with Android later. The web is a full target, not a companion (product doc, R4). The client has to do these things on both:
 
 - a handwriting canvas that takes trackpad, touch and Apple Pencil input, with stroke-by-stroke checking (#19)
-- audio playback (TTS, listening, tones) and audio recording (pronunciation, #21/#22)
+- audio playback (TTS, listening, tones) and audio recording with tone feedback (#21/#22)
 - OCR of photos and PDFs (#8, #9)
 - on-device AI where it is cheaper or works offline (ADR 0004)
 - a local database, because all practice works offline (ADR 0003)
 - local notifications for reminders (#24), and Sign in with Apple (#4)
 
-The Better-T-Stack config we started from includes the `tauri` addon, so Tauri 2 mobile is the default to beat.
+jin is a phone-first habit app (5–10 minutes a day, playful, Duolingo-like), so native feel on iOS weighs a lot. The Better-T-Stack config we started from includes the `tauri` addon, so Tauri 2 mobile was the default to beat.
 
 ## Options
 
 | | Tauri 2 (iOS) | Capacitor 9 | Expo / React Native |
 | --- | --- | --- | --- |
-| UI on iOS | WKWebView | WKWebView | Native views |
-| Web target | The same app | The same app | React Native Web, a second-class target |
-| Native code | Swift plugin, plus a Rust command layer, plus JS bindings | Swift plugin and JS bindings | Swift/Kotlin modules, large ecosystem |
-| Handwriting canvas | Pointer Events on `<canvas>` | Same as Tauri | Skia: native on iOS; on the web it needs the CanvasKit WASM bundle, several MB |
-| Audio playback | Web Audio / `<audio>` | Same as Tauri | `expo-audio` |
-| Audio recording | WebView `getUserMedia` is unreliable (see below), so we write a Swift plugin | Maintained plugins, and `getUserMedia` | `expo-audio` |
-| OCR | Our own Swift plugin over Apple Vision | Same plugin, or community ML Kit plugins | ML Kit / Vision modules |
-| On-device AI | WebGPU/WASM in the WebView, Swift plugin, or Rust crates | WebGPU/WASM in the WebView, or Swift plugin | `react-native-executorch`, `whisper.rn`: the best of the three |
-| Local SQLite | `tauri-plugin-sql` (iOS ✅) | `@capacitor-community/sqlite` | `expo-sqlite` |
-| Notifications | `tauri-plugin-notification` (iOS ✅) | `@capacitor/local-notifications` | `expo-notifications` |
-| Sign in with Apple | No official plugin | `@capacitor-community/apple-sign-in` | `expo-apple-authentication` |
-| Desktop app | Yes | No (Electron community port) | No |
+| UI on iOS | WKWebView | WKWebView | Native views, animations on the UI thread (Reanimated) |
+| Web target | The same web app | The same web app | React Native Web: app-like, not a classic website |
+| Native code per feature | Swift, plus a Rust command layer, plus JS bindings | Swift and TypeScript | Swift and TypeScript (Expo Modules API) |
+| Handwriting canvas | `<canvas>` with Pointer Events | Same as Tauri | Skia, with Pencil pressure and tilt from Gesture Handler's `stylusData`. On the web, Skia needs CanvasKit WASM. |
+| Audio playback and recording | Web Audio in the WebView. Recording through `getUserMedia` or a plugin. | Same as Tauri | `expo-audio`, and `react-native-audio-api`: the Web Audio API on native, with recording and audio-thread worklets |
+| OCR | Plugin over Apple Vision | Plugin over Apple Vision or ML Kit | Expo module over Apple Vision, or ML Kit modules |
+| On-device AI | WebGPU/WASM in the WebView, Swift, or Rust crates | WebGPU/WASM in the WebView, or Swift | In-process native runtimes: `react-native-executorch`, `whisper.rn`, ONNX Runtime |
+| Local SQLite with sync (ADR 0003) | PowerSync Tauri SDK | PowerSync Capacitor SDK (beta) | PowerSync React Native SDK (stable) |
+| Notifications, Apple sign-in | Official notification plugin; community Sign in with Apple plugins | Official and community plugins | `expo-notifications`, `expo-apple-authentication` (first-party) |
+| Can use shadcn/ui and Fluid Functionalism | Yes | Yes | No (they need the DOM). React Native Reusables is a shadcn port. |
+| Desktop app | Yes | No | No |
 
 A fully native SwiftUI app plus a separate web app was dropped at once: it means two codebases.
 
-### Does Tauri mobile cover iOS well enough?
+### Tauri mobile
 
-It is workable, but it is the weakest choice for iOS. Tauri and Capacitor render the same WKWebView, so the canvas, audio playback and WebGPU behave the same in both. They differ in the native glue and in how mature the iOS shell is. Evidence:
+Tauri covers iOS, with more work per feature. Each capability exists somewhere: official plugins cover notifications, SQL, deep links and haptics ([plugins-workspace](https://github.com/tauri-apps/plugins-workspace#plugins)). Community plugins cover audio recording ([tauri-plugin-audio-recorder](https://github.com/brenogonzaga/tauri-plugin-audio-recorder)), Sign in with Apple ([tauri-plugin-siwa](https://github.com/GavynStanley/tauri-plugin-siwa)) and Vision OCR ([tauri-plugin-device-ai-apis](https://github.com/hypothesi/tauri-plugin-device-ai-apis)). The difference is the cost and the ecosystem:
 
-- **Plugins.** The official plugin table ([plugins-workspace](https://github.com/tauri-apps/plugins-workspace#plugins)) marks `notification`, `sql`, `deep-link`, `haptics` and `store` as supported on iOS. It has nothing for audio capture, text recognition or Sign in with Apple, and `fs` on iOS is marked "?". We would write and maintain all three missing plugins ourselves.
-- **Microphone in the WebView.** [tauri#12068](https://github.com/tauri-apps/tauri/issues/12068) ("iOS Microphone Access") has been open since 2024-12. wry only gained a permission handler for WKWebView in June 2026 ([wry#1654](https://github.com/tauri-apps/wry/pull/1654)), and permission bugs are still being filed against it ([wry#1918](https://github.com/tauri-apps/wry/issues/1918), [wry#1917](https://github.com/tauri-apps/wry/issues/1917)).
-- **iOS shell bugs in areas we need.** The keyboard pushes the WebView off screen ([tauri#9907](https://github.com/tauri-apps/tauri/issues/9907), open since 2024-05), which hurts pinyin and translation input. iOS builds fail to link with Xcode 26 ([tauri#15066](https://github.com/tauri-apps/tauri/issues/15066), open). Release builds can open blank on WebKit when the CSP header goes over 16 KiB ([tauri#16442](https://github.com/tauri-apps/tauri/issues/16442), 2026-11).
-- **Volume of open iOS issues.** Tauri has 48 open issues labelled `platform: iOS`; Capacitor has 11 labelled `platform: ios`. The count alone proves little, but it points the same way as the items above.
-- **Cost of each native feature.** A Tauri iOS plugin is a Swift class, called through Rust, exposed to JS ([mobile plugin guide](https://v2.tauri.app/develop/plugins/develop-mobile/)). That is three languages per feature. A Capacitor plugin is Swift and TypeScript.
+- **Cost per native feature.** A Tauri iOS plugin is Swift called through Rust and exposed to JS ([mobile plugin guide](https://v2.tauri.app/develop/plugins/develop-mobile/)). That is three languages, where Capacitor and Expo need two.
+- **Ecosystem size.** The community plugins above have between 1 and 19 stars each. When one breaks, we maintain it ourselves.
+- **Open iOS issues, in areas we touch.** None is proven to block us. [tauri#9907](https://github.com/tauri-apps/tauri/issues/9907) (keyboard moves the WebView off screen) has been open since 2024-05, and pinyin input would meet it. [tauri#12068](https://github.com/tauri-apps/tauri/issues/12068) (iOS mic access) is untriaged. WKWebView got a permission handler only in June 2026 ([wry#1654](https://github.com/tauri-apps/wry/pull/1654)); the follow-up bugs filed since are for Android and macOS. [tauri#15066](https://github.com/tauri-apps/tauri/issues/15066) (Xcode 26 link error) has not been reproduced by a maintainer. Per its author, [tauri#16442](https://github.com/tauri-apps/tauri/issues/16442) does not affect default apps.
 
-Tauri's real advantages are a desktop app and Rust for heavy local compute. Neither is an MVP need: the web app covers desktop browsers, and ADR 0004 runs on-device models either in the WebView or through Swift.
+Tauri's real advantages are a desktop app and Rust for heavy local compute. Neither is an MVP need.
 
-### Why not Expo
+### Capacitor against Expo
 
-Expo has the best native capabilities of the three, especially for on-device AI. But the web would run on React Native Web: the UI is written in React Native primitives, and the canvas ships CanvasKit WASM. The web UI ecosystem (shadcn/ui, TanStack Router, ordinary CSS) does not apply. Better-T-Stack itself treats native and web as two separate frontend apps. For a solo developer who needs the web as a full target, that means either a weak web app or two UIs.
+Capacitor keeps one real web app, and with it shadcn/ui and Fluid Functionalism as they are. Expo wins where jin is hardest:
+
+- **Handwriting:** Skia draws natively, with Pencil pressure. A WebView canvas adds latency and has no stroke prediction.
+- **Audio and tones:** `react-native-audio-api` implements the Web Audio API natively, with recording and audio-thread worklets. A pitch tracker written against Web Audio runs on iOS and in the browser.
+- **On-device AI:** models run in-process through native runtimes. Audio does not cross a WebView bridge.
+- **Feel:** a playful daily app on a phone benefits from native gestures, haptics and UI-thread animation.
+- **Sync:** PowerSync's React Native SDK is stable; its Capacitor SDK is beta (ADR 0003).
 
 ## Decision
 
-**One React single-page app (Vite + TanStack Router) is the only client.** It runs as the web app and, wrapped by **Capacitor**, as the iOS app. Android later uses the same wrapper. Tauri is not used. The `tauri` addon is dropped from the Better-T-Stack config.
+**One Expo app (React Native, Expo Router) is the only client.** It builds for iOS and, through React Native Web, for the web. Android later is the same app. Tauri and Capacitor are not used. Starting from Better-T-Stack, the frontend is `native-uniwind` instead of `tanstack-router` plus the `tauri` addon.
 
-- There is no server-side rendering: the app has to boot from static files inside the iOS bundle, and boot offline.
-- Device capabilities (recorder, text recognition, local DB, notifications, Apple sign-in, secure storage) sit behind TypeScript ports in the client. Each port has a web adapter and a Capacitor adapter, and nothing above the port knows which one it got.
-- The handwriting canvas is plain `<canvas>` with Pointer Events (`pointerType`, `pressure`, `touch-action: none`). It is the same code on trackpad, touch and Pencil.
-- Native code is Swift-only Capacitor plugins, written only where no maintained plugin fits. OCR over Apple Vision is the first one we expect to write.
+- **Web:** Expo Router's single-page output (`web.output: "single"`), served as static files. It boots offline, and no server rendering is needed.
+- **UI kit:** React Native Reusables (the shadcn/ui port) on Uniwind (Tailwind for React Native). Fluid Functionalism's look and motion are rebuilt on Reanimated where we want them. A DOM-only component can still appear as an Expo DOM component (`'use dom'`), but only for one-offs, never as the UI.
+- **Handwriting:** Skia on all platforms. On the web, CanvasKit loads lazily, only on the handwriting screen. Stroke data and checking live in `packages/core`, so a plain `<canvas>` web version (`.web.tsx`) stays a cheap fallback if CanvasKit costs too much.
+- **Device capabilities** (recorder, text recognition, local database, notifications, Apple sign-in, secure storage) sit behind TypeScript ports, with native and web adapters. Native code is Expo modules in Swift, written only where no maintained module fits. OCR over Apple Vision is the first one we expect to write.
 
 ## Consequences
 
-- One UI codebase, and the web has the same features as iOS.
-- Android later is a well-trodden Capacitor path (Chromium WebView).
-- The WebView UI has to be made to feel native: safe areas, keyboard handling (`@capacitor/keyboard`), haptics, gesture feel. This is ongoing work.
-- Pencil latency in a WebView is higher than in PencilKit, and there is no stroke prediction. That is fine for checking stroke order; if a prototype shows it is not, we reopen this decision.
-- There is no desktop app. If an all-in-one desktop build is wanted later, a Tauri desktop shell can wrap the same SPA. Tauri desktop does not have the iOS problems listed above.
-- App Store review is stricter for WebView apps that are only websites. jin works offline and uses native features, which answers that.
+- One codebase for iOS, the web and later Android, with native feel on the phone.
+- The web is app-like rather than a classic website. That suits a learning app behind sign-in or local data; it is not built for SEO.
+- shadcn/ui and Fluid Functionalism cannot be used directly. React Native Reusables comes close to shadcn; Fluid's details are our own work.
+- Some features need a web-specific adapter: recording, OCR (cloud on the web), on-device models (WASM/WebGPU on the web).
+- On the web, CanvasKit adds a multi-megabyte download to the handwriting screen.
+- There is no desktop app. The web covers desktop browsers.
+- Builds and store submissions go through EAS (or local Xcode builds). OTA updates through `expo-updates` are possible, within App Store rules.
 
 ## Reopen if
 
-- A canvas prototype on iPad with Pencil feels laggy.
-- An on-device model that #21 needs cannot be reached from a Swift plugin or from the WebView.
-- Tauri ships iOS plugins for audio and text recognition, and the shell issues above are closed, and we want a desktop app.
+- The web build is not good enough for daily use: too slow, inaccessible, or failing on trackpad handwriting.
+- React Native Reusables plus our own styling cannot reach the look we want, and DOM components do not fill the gap.

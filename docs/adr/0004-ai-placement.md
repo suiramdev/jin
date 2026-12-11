@@ -26,10 +26,10 @@ Several features use AI: OCR (#8, #9), structuring what OCR extracts into words,
 
 Each port can have four kinds of adapter:
 
-1. **Native iOS**: a Capacitor Swift plugin (Apple Vision, AVSpeechSynthesizer, Core ML / WhisperKit, sherpa-onnx, Apple's Speech framework). With Expo it would be an Expo module instead; ADR 0001 decides.
-2. **In the WebView or browser**: WASM, or WebGPU through `onnxruntime-web` / `transformers.js`. This is the same code on the web and in an iOS WebView. WebGPU shipped in Safari 26. We have not confirmed it in WKWebView, so WebGPU paths assume iOS 26 or later and always keep a WASM fallback.
+1. **Native iOS**: an existing React Native library (`react-native-executorch`, `whisper.rn`, ONNX Runtime) or our own Expo module in Swift (Apple Vision, AVSpeechSynthesizer, Core ML / WhisperKit, sherpa-onnx, Apple's Speech framework). Models run in the app process, and audio never crosses a bridge as JSON.
+2. **In the browser** (web build only): WASM, or WebGPU through `onnxruntime-web` / `transformers.js`. WebGPU shipped in Safari 26 and is in current Chrome; every WebGPU path keeps a WASM fallback.
 3. **Cloud through our server**: an oRPC procedure. The provider key stays on the server, with per-user limits.
-4. **Cloud direct**: the learner's own key, called from the client. Used only in all-in-one mode. On the web, this works only with providers that allow browser calls (CORS). Native apps call through native HTTP (`CapacitorHttp`, or `fetch` in React Native), which has no CORS. If a provider blocks browser calls, the feature is off in web all-in-one.
+4. **Cloud direct**: the learner's own key, called from the client. Used only in all-in-one mode. On the web, this works only with providers that allow browser calls (CORS). On iOS, React Native's `fetch` is native HTTP and has no CORS. If a provider blocks browser calls, the feature is off in web all-in-one.
 
 A small policy table in the client picks an adapter per feature, from mode (backend or all-in-one), platform and availability. Changing where a feature runs means changing a row, not the feature.
 
@@ -37,7 +37,7 @@ A small policy table in the client picks an adapter per feature, from mode (back
 
 | Feature | Default | Fallback | Reason |
 | --- | --- | --- | --- |
-| OCR | iOS: Apple Vision on-device (it recognises `zh-Hant` and `zh-Hans`). Web: a cloud vision model. PDFs with a text layer skip OCR and use pdf.js. | Cloud direct (all-in-one web) or manual entry | Free and offline on iOS. Extraction already needs the cloud. |
+| OCR | iOS: Apple Vision on-device (it recognises `zh-Hant` and `zh-Hans`). Web: a cloud vision model. PDFs with a text layer skip OCR: PDFKit on iOS, pdf.js on the web. | Cloud direct (all-in-one web) or manual entry | Free and offline on iOS. Extraction already needs the cloud. |
 | Extraction | Cloud LLM, server or direct | Manual entry | Mixed hanzi, pinyin and French or English notes need a strong model. Every result is reviewed anyway. On-device LLMs (Apple Foundation Models on Apple Intelligence devices) are a later experiment, not a dependency. |
 | i+1 generation | Cloud LLM. A batch is generated ahead while online and stored as content, so practice stays offline. | Practice uses lesson sentences only | Quality matters, and the known-word check in `core` filters the output. |
 | TTS | Cloud neural zh-TW voice, cached as audio files | Platform voice (AVSpeechSynthesizer zh-TW on iOS, Web Speech where a zh-TW voice exists) | Taiwan Mandarin voice quality. Cached audio keeps playback offline. All-in-one mode uses the platform voice by default. |
@@ -47,22 +47,23 @@ A small policy table in the client picks an adapter per feature, from mode (back
 
 What the spike can rely on:
 
-- **Capture.** Audio comes from a `Recorder` port as mono PCM (16 kHz is the target rate). On iOS it is a native plugin, so we control `AVAudioSession` and permissions. On the web it is `getUserMedia` plus an AudioWorklet. The spike does not depend on how the WebView handles the microphone.
-- **Tones.** `PitchTracker` should be plain TypeScript or WASM (a YIN-family tracker), so one implementation runs on the web and iOS at no cost per use.
+- **Capture.** Audio comes from a `Recorder` port as mono PCM (16 kHz is the target rate). On iOS it is `react-native-audio-api` (the Web Audio API on native, with recording and audio-thread worklets), so we control `AVAudioSession` and permissions. On the web it is the browser's Web Audio API with `getUserMedia`. Both expose the same Web Audio interface.
+- **Tones.** `PitchTracker` should be plain TypeScript or WASM (a YIN-family tracker), written against Web Audio, so one implementation runs on iOS (in an audio worklet through `react-native-audio-api`) and on the web, at no cost per use.
 - **Syllables.** `SpeechRecognizer` can be backed by any of these. The spike should measure them on Taiwan Mandarin for accuracy, latency, model size and offline use:
   - native iOS: WhisperKit (Core ML, now in [argmax-oss-swift](https://github.com/argmaxinc/argmax-oss-swift)), sherpa-onnx (Paraformer, SenseVoice, Whisper models), Apple's Speech framework (`SpeechAnalyzer` on iOS 26, `SFSpeechRecognizer` on-device before that)
-  - in the WebView: Whisper through `transformers.js` / `onnxruntime-web` on WebGPU, with WASM as a fallback
+  - in React Native: `whisper.rn`, `react-native-executorch`
+  - on the web: Whisper through `transformers.js` / `onnxruntime-web` on WebGPU, with WASM as a fallback
   - cloud, as the baseline to beat
 - **Confidence per syllable.** Whisper decodes text and gives no reliable per-syllable confidence. CTC or alignment-based models (Paraformer, SenseVoice, or forced alignment over any recogniser) do. The spike decides which model provides scoring, and the port allows a result without a confidence.
 - **Parakeet.** The Parakeet models we know of cover English and European languages. The spike should check that a Mandarin Parakeet model exists before counting on it.
 - **Models are downloaded on demand**, not bundled, and cached on the device. The app size stays small, and only learners who use the feature download a model.
-- Either a native or a WebView recogniser fits this architecture. The spike picks on evidence, and the policy table records the result.
+- iOS and the web may end up with different recognisers behind the same port. The spike picks on evidence, and the policy table records the result.
 
 ## Consequences
 
 - Each feature can move between on-device and cloud without UI changes, and the cost decision (an open question in the product doc) becomes a policy table, not a refactor.
 - Cloud features need a reachable server, or a key the learner brings. All-in-one learners without either still get every exercise, using manual entry, platform TTS and lesson sentences.
-- We own a few Swift plugins (Vision, recorder, speech) and their versioning.
+- We own a few Expo modules in Swift (Vision first) and their versioning.
 - Model downloads need storage management: showing their size, letting the learner delete them, and an offline check before an exercise that needs one.
 
 ## Reopen if

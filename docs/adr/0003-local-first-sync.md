@@ -21,8 +21,6 @@ Some facts about the data make the problem easier:
 - **The busiest data is append-only.** A review is an event: item, skill, grade, time. Reviews from two devices never conflict, so they merge by union.
 - **Schedules are derived.** FSRS state per (item, skill), item states, streak and progress can all be recomputed from the content and the review log.
 
-This record holds whichever client ADR 0001 settles on. Where the Capacitor and React Native (Expo) paths differ, both are given.
-
 ## Data classes
 
 | Class | Examples | Where it lives | Synced? |
@@ -53,7 +51,7 @@ The streak and "today" are computed in the learner's time zone setting, which sy
 
 PowerSync replicates Postgres into SQLite on each client through its sync service, and queues local writes for upload through our own backend. Against the custom design, it removes most of the list above:
 
-- **Client store, on every target:** `@powersync/web` (wa-sqlite on OPFS, several tabs sharing one database through a shared worker), `@powersync/capacitor` (beta, 0.10.x, drives `@capacitor-community/sqlite`), `@powersync/react-native` (2.4.x). It also has a Tauri SDK. Queries go through `@powersync/drizzle-driver` (beta), so Drizzle stays the query builder (ADR 0002). Source: [powersync-js packages](https://github.com/powersync-ja/powersync-js/tree/main/packages).
+- **Client store, on every target:** `@powersync/web` (wa-sqlite on OPFS, several tabs sharing one database through a shared worker), `@powersync/react-native` (2.4.x, stable), with a [React Native Web demo](https://github.com/powersync-ja/powersync-js/tree/main/demos/react-native-web-supabase-todolist) that pairs it with the web SDK. It also has Capacitor (beta) and Tauri SDKs. Queries go through `@powersync/drizzle-driver` (beta), so Drizzle stays the query builder (ADR 0002). Source: [powersync-js packages](https://github.com/powersync-ja/powersync-js/tree/main/packages).
 - **Ordering:** the service reads Postgres logical replication, which comes in commit order. The problem of a sequence number assigned before a late commit, which a hand-written `pull(sinceSeq)` has, does not arise.
 - **Client migrations mostly go away:** synced rows are stored as JSON, and the client schema is applied as views over them. Adding a table or column needs no client SQL migration (see Migrations).
 - **All-in-one mode is a documented pattern:** [local-only tables](https://docs.powersync.com/client-sdks/advanced/local-only-usage) that never fill the upload queue, copied into synced tables at sign-in.
@@ -65,9 +63,9 @@ What stays ours: the upload handler that writes to Postgres, the merge rules in 
 
 ### Client store
 
-- **SQLite on every client through PowerSync**, with Drizzle as the query builder. Every write goes through PowerSync's write transactions. We never open our own transaction on the native SQLite plugin, which avoids clashes like `@capacitor-community/sqlite` wrapping each `run` in its own transaction.
-- iOS: native SQLite, through the Capacitor SDK or the React Native SDK, depending on ADR 0001. It is not WebView storage, which the OS may evict, and this database holds the learner's whole history.
-- Web: `@powersync/web` on OPFS. No COOP/COEP headers are needed. The app calls `navigator.storage.persist()`.
+- **SQLite on every client through PowerSync**, with Drizzle as the query builder. Every write goes through PowerSync's write transactions. We never open our own transactions on the SQLite connection.
+- iOS (and later Android): native SQLite through `@powersync/react-native`. This database holds the learner's whole history.
+- Web (the Expo web build): `@powersync/web` on OPFS, chosen through a `.web.ts` platform file. No COOP/COEP headers are needed. The app calls `navigator.storage.persist()`.
 - IDs are UUIDv7, generated on the client.
 - **One database file per account**, plus one for all-in-one use. Signing in to another account opens another file. Nothing moves between accounts without the learner saying so.
 
@@ -96,7 +94,7 @@ What stays ours: the upload handler that writes to Postgres, the merge rules in 
   3. Remove the old field only once the minimum supported client version is past it.
 - **Supported clients:** the server accepts uploads from the current schema version and the one before (N and N−1). It decodes each write with the codec for the `schemaVersion` in its `_metadata`, so writes that an older app version queued are upgraded on arrival. The codecs live in `packages/sync`, defined once. The App Store lags the web, so a web deploy must never cut off the iOS build that is live. A client older than N−1 keeps working offline, pauses sync and asks to update.
 - **Client:** synced and local-only tables need no SQL migrations, because PowerSync's client schema is views over JSON. Derived tables are caches, rebuilt when their shape changes. Reference data files are replaced, not migrated. One field list in `packages/sync` (name, logical type, codec) generates the client schema, and a test checks the Postgres Drizzle schema against it, so names and types cannot drift.
-- **Without PowerSync**, the gap would be real. Drizzle's `sqlite-proxy` migrator reads files with `node:fs`, which a WebView or browser does not have, and there is no Drizzle driver for Capacitor SQLite ([drizzle-orm#924](https://github.com/drizzle-team/drizzle-orm/issues/924)). We would bundle the SQL into the app and write a small migrator. On Expo, `drizzle-orm/expo-sqlite` ships a bundled migrator (`useMigrations`), and `expo-sqlite` runs on the web with WASM. The web build then needs COOP/COEP headers.
+- **Without PowerSync**, the gap would be real. On Expo, `drizzle-orm/expo-sqlite` ships a bundled migrator (`useMigrations`), and `expo-sqlite` runs on the web with WASM, but the web build then needs COOP/COEP headers. Drizzle's generic `sqlite-proxy` migrator reads files with `node:fs`, which a browser does not have, so we would bundle the SQL ourselves there.
 
 ### All-in-one mode
 
@@ -122,7 +120,7 @@ The conflict rules above stay the same.
 ## Consequences
 
 - Sync costs us about 1,000–1,500 lines and one extra container, not a sync engine.
-- We depend on PowerSync. Its Capacitor SDK and Drizzle driver are beta; the web and React Native SDKs are not. The data stays in our Postgres and in plain SQLite on the device, and the fallback above is the way out.
+- We depend on PowerSync. Its Drizzle driver is beta; the web and React Native SDKs are not. The data stays in our Postgres and in plain SQLite on the device, and the fallback above is the way out.
 - The backend needs a JWT and JWKS endpoint for the sync service, as well as bearer tokens for the app.
 - Postgres stays the system of record for accounts and the place devices meet. It is never on the practice path.
 - Server-side features see a copy that is only as fresh as the learner's last sync.
@@ -131,5 +129,5 @@ The conflict rules above stay the same.
 ## Reopen if
 
 - A feature needs several people writing the same data, such as shared lessons that stay live after sharing.
-- PowerSync's Capacitor SDK is still beta, or still breaking, when we ship iOS (if 0001 lands on Capacitor).
+- Running `@powersync/web` inside the Expo web build proves fragile.
 - PowerSync's license or hosting changes.

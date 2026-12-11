@@ -24,13 +24,13 @@ Keep the config as given, with these changes:
 
 | Piece | Choice | Why |
 | --- | --- | --- |
-| Client | TanStack Router SPA + Capacitor | ADR 0001. The `tauri` addon is dropped. |
+| Client | Expo (React Native, Expo Router) with Uniwind: `--frontend native-uniwind` | ADR 0001. It replaces `tanstack-router`, and the `tauri` addon is dropped. |
 | Server | Hono on Bun | Default in the config. It is small and runs anywhere. We do not need Elysia, which freenary uses. |
 | API | oRPC, with a contract package shared by the client and the server | Typed end to end, with OpenAPI for free, as in freenary. |
-| Auth | better-auth: Sign in with Apple and email OTP | The iOS app is not on the API's origin, so cookies would be cross-site. The app uses bearer tokens (better-auth `bearer` plugin) kept in the Keychain. The web app on the same domain can use cookies. The app's origin (`capacitor://localhost` for Capacitor) goes in CORS and in better-auth `trustedOrigins`. Apple sign-in on iOS passes the native ID token to better-auth. Email OTP avoids needing deep links for magic links. The `jwt` plugin publishes the JWKS that the PowerSync service checks (ADR 0003). |
+| Auth | better-auth: Sign in with Apple and email OTP | The iOS app has no browser cookie jar to rely on. It uses bearer tokens (better-auth `bearer` plugin) kept in `expo-secure-store`. The web build, served on the API's domain, can use cookies. Its origin goes in CORS and in better-auth `trustedOrigins`; native requests carry no origin. Apple sign-in on iOS passes the native ID token to better-auth. Email OTP avoids needing deep links for magic links. The `jwt` plugin publishes the JWKS that the PowerSync service checks (ADR 0003). |
 | ORM | Drizzle | It is also the query builder on the client: PowerSync ships `@powersync/drizzle-driver` (beta, ADR 0003). Prisma, used in freenary and janela, has no PowerSync driver and does not target client-side SQLite. One ORM on both sides. |
 | Database | Postgres 18 in Docker | Holds accounts and the server copy of each learner's data, which PowerSync replicates from. PowerSync's bucket storage lives in the same instance, in its own database. Later server features (lesson sharing, leagues) are relational. |
-| Deploy | Docker images for `web` (static files) and `server`, compose with `postgres` → `migrate` → `server` + `powersync` → `web` | The same shape as freenary, plus the sync service. Schema changes are expand then contract, and the server accepts the previous client schema (ADR 0003, Migrations). |
+| Deploy | Docker images for `web` (the Expo web export, as static files) and `server`, compose with `postgres` → `migrate` → `server` + `powersync` → `web` | The same shape as freenary, plus the sync service. Schema changes are expand then contract, and the server accepts the previous client schema (ADR 0003, Migrations). |
 | Tooling | Turborepo, Ultracite (Oxlint + Oxfmt), lefthook, evlog, plus the `mcp` and `skills` addons for coding agents | As in the config. Lint rules and the no-comments rule (`oxslop`) are copied from freenary. |
 | Effect | Yes, at the seams only | The same rule as janela and freenary: `Schema` at untrusted boundaries (uploads, persisted JSON, config, AI output), tagged errors for closed failure sets. Not in React render paths and not as the app runtime. |
 
@@ -41,7 +41,7 @@ The client reads and writes its local database, never the API, for anything a le
 ### Repository layout (proposal, not scaffolded)
 
 ```text
-apps/web            the one client: React SPA, Capacitor config, ios/ project
+apps/app            the one client: Expo app for iOS and the web (Expo Router), plus its Expo modules
 apps/server         Hono: /api/auth (better-auth), /rpc (oRPC), healthcheck
 packages/core       domain: items, skills, item states, FSRS (ts-fsrs), i+1 check, segmentation. Pure, no I/O.
 packages/sync       field list and codecs per schema version, HLC clock, merge rules. Used by both sides.
@@ -51,19 +51,19 @@ packages/api        oRPC contract (shared) and routers (server only)
 packages/auth       better-auth setup
 packages/ai         AI ports and adapters (ADR 0004)
 packages/reference  build pipeline for dictionary, conversion, stroke and TOCFL data
-packages/ui         shared React components
+packages/ui         React Native Reusables components on Uniwind, and our own
 packages/env        env schemas, as in freenary
 packages/config     shared tsconfig
 ```
 
-The client and server packages meet only at `core`, `sync` and the `api` contract. The client never imports `db`, `auth` or server routers. The server never imports `store` or `ui`. A layering check, in the style of janela's `scripts/layers.ts`, enforces this in `bun run check`. Inside `apps/web`, code follows Feature-Sliced Design, checked with Steiger, as in both reference repos.
+The client and server packages meet only at `core`, `sync` and the `api` contract. The client never imports `db`, `auth` or server routers. The server never imports `store` or `ui`. A layering check, in the style of janela's `scripts/layers.ts`, enforces this in `bun run check`. Inside `apps/app`, code follows Feature-Sliced Design, checked with Steiger, as in both reference repos.
 
 ## Consequences
 
 - Most of the setup comes from one generator command and freenary's config files, so there is little to invent.
 - One field list in `packages/sync` generates the client schema. A test checks the Postgres Drizzle schema against it, names and logical types both, so they cannot drift apart unnoticed.
 - `packages/core` runs on the client, so domain rules (FSRS, the known-word check) are never server-only. The server reuses them where it needs them, for example to validate generated sentences.
-- Bearer tokens in the app mean we handle token storage and refresh ourselves, instead of relying on the browser's cookie jar.
+- Bearer tokens on iOS mean we handle token storage and refresh ourselves, instead of relying on the browser's cookie jar.
 
 ## Reopen if
 
