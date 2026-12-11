@@ -27,15 +27,16 @@ Keep the config as given, with these changes:
 | Client | TanStack Router SPA + Capacitor | ADR 0001. The `tauri` addon is dropped. |
 | Server | Hono on Bun | Default in the config. It is small and runs anywhere. We do not need Elysia, which freenary uses. |
 | API | oRPC, with a contract package shared by the client and the server | Typed end to end, with OpenAPI for free, as in freenary. |
-| Auth | better-auth: Sign in with Apple and email OTP | The iOS app runs at `capacitor://localhost`, so cookies to the API would be cross-site. The app uses bearer tokens (better-auth `bearer` plugin) kept in the Keychain. The web app on the same domain can use cookies. Apple sign-in on iOS passes the native ID token to better-auth. Email OTP avoids needing deep links for magic links. |
-| ORM | Drizzle | It is the only one of the two that also runs **in the client** against SQLite (`sqlite-proxy` driver over native or WASM SQLite, ADR 0003). Prisma, used in freenary and janela, does not target a browser-side SQLite. One ORM on both sides. |
-| Database | Postgres 18 in Docker | Holds accounts, the sync log and server copies of user data. Later server features (lesson sharing, leagues) are relational. |
-| Deploy | Docker images for `web` (static files) and `server`, compose with `postgres` → `migrate` → `server` → `web` | The same shape as freenary. |
+| Auth | better-auth: Sign in with Apple and email OTP | The iOS app is not on the API's origin, so cookies would be cross-site. The app uses bearer tokens (better-auth `bearer` plugin) kept in the Keychain. The web app on the same domain can use cookies. The app's origin (`capacitor://localhost` for Capacitor) goes in CORS and in better-auth `trustedOrigins`. Apple sign-in on iOS passes the native ID token to better-auth. Email OTP avoids needing deep links for magic links. The `jwt` plugin publishes the JWKS that the PowerSync service checks (ADR 0003). |
+| ORM | Drizzle | It is also the query builder on the client: PowerSync ships `@powersync/drizzle-driver` (beta, ADR 0003). Prisma, used in freenary and janela, has no PowerSync driver and does not target client-side SQLite. One ORM on both sides. |
+| Database | Postgres 18 in Docker | Holds accounts and the server copy of each learner's data, which PowerSync replicates from. PowerSync's bucket storage lives in the same instance, in its own database. Later server features (lesson sharing, leagues) are relational. |
+| Deploy | Docker images for `web` (static files) and `server`, compose with `postgres` → `migrate` → `server` + `powersync` → `web` | The same shape as freenary, plus the sync service. Schema changes are expand then contract, and the server accepts the previous client schema (ADR 0003, Migrations). |
 | Tooling | Turborepo, Ultracite (Oxlint + Oxfmt), lefthook, evlog, plus the `mcp` and `skills` addons for coding agents | As in the config. Lint rules and the no-comments rule (`oxslop`) are copied from freenary. |
+| Effect | Yes, at the seams only | The same rule as janela and freenary: `Schema` at untrusted boundaries (uploads, persisted JSON, config, AI output), tagged errors for closed failure sets. Not in React render paths and not as the app runtime. |
 
 ### oRPC is not the data path for practice
 
-The client reads and writes its local database, never the API, for anything a learner does in practice. oRPC carries only what needs a server: sync (`sync.push`, `sync.pull`), account management, cloud AI jobs (extraction, generation, TTS) and file uploads for import. A dead or absent server never blocks an exercise.
+The client reads and writes its local database, never the API, for anything a learner does in practice. oRPC carries only what needs a server: the sync upload (`sync.upload`; downloads come from the PowerSync service), account management, cloud AI jobs (extraction, generation, TTS) and file uploads for import. A dead or absent server never blocks an exercise.
 
 ### Repository layout (proposal, not scaffolded)
 
@@ -43,8 +44,8 @@ The client reads and writes its local database, never the API, for anything a le
 apps/web            the one client: React SPA, Capacitor config, ios/ project
 apps/server         Hono: /api/auth (better-auth), /rpc (oRPC), healthcheck
 packages/core       domain: items, skills, item states, FSRS (ts-fsrs), i+1 check, segmentation. Pure, no I/O.
-packages/sync       sync protocol schemas, HLC clock, merge rules. Used by both sides.
-packages/store      client database: Drizzle SQLite schema, migrations, native and WASM adapters
+packages/sync       field list and codecs per schema version, HLC clock, merge rules. Used by both sides.
+packages/store      client database: PowerSync schema generated from packages/sync, Drizzle queries, per-account files
 packages/db         server database: Drizzle Postgres schema, migrations
 packages/api        oRPC contract (shared) and routers (server only)
 packages/auth       better-auth setup
@@ -60,9 +61,9 @@ The client and server packages meet only at `core`, `sync` and the `api` contrac
 ## Consequences
 
 - Most of the setup comes from one generator command and freenary's config files, so there is little to invent.
-- Two Drizzle schemas (SQLite and Postgres) describe the same entities. A test checks that they have the same columns, so they cannot drift apart unnoticed.
+- One field list in `packages/sync` generates the client schema. A test checks the Postgres Drizzle schema against it, names and logical types both, so they cannot drift apart unnoticed.
 - `packages/core` runs on the client, so domain rules (FSRS, the known-word check) are never server-only. The server reuses them where it needs them, for example to validate generated sentences.
-- Bearer tokens on iOS mean we handle token storage and refresh ourselves, instead of relying on the browser's cookie jar.
+- Bearer tokens in the app mean we handle token storage and refresh ourselves, instead of relying on the browser's cookie jar.
 
 ## Reopen if
 

@@ -22,14 +22,14 @@ Several features use AI: OCR (#8, #9), structuring what OCR extracts into words,
 | `SentenceGenerator` | known words + grammar + target new word → sentences (checked by `core`, never trusted) |
 | `Speaker` | text + voice → audio file |
 | `PitchTracker` | PCM → F0 contour |
-| `SpeechRecognizer` | PCM + expected syllables → per-syllable result with confidence |
+| `SpeechRecognizer` | PCM + expected syllables → per-syllable result, with a confidence where the model gives one |
 
 Each port can have four kinds of adapter:
 
-1. **Native iOS**: a Capacitor Swift plugin (Apple Vision, AVSpeechSynthesizer, Core ML / WhisperKit, sherpa-onnx, Apple's Speech framework).
-2. **In the WebView or browser**: WASM, or WebGPU through `onnxruntime-web` / `transformers.js`. This is the same code on the web and on iOS (WebGPU ships in Safari 26 and its WKWebView).
+1. **Native iOS**: a Capacitor Swift plugin (Apple Vision, AVSpeechSynthesizer, Core ML / WhisperKit, sherpa-onnx, Apple's Speech framework). With Expo it would be an Expo module instead; ADR 0001 decides.
+2. **In the WebView or browser**: WASM, or WebGPU through `onnxruntime-web` / `transformers.js`. This is the same code on the web and in an iOS WebView. WebGPU shipped in Safari 26. We have not confirmed it in WKWebView, so WebGPU paths assume iOS 26 or later and always keep a WASM fallback.
 3. **Cloud through our server**: an oRPC procedure. The provider key stays on the server, with per-user limits.
-4. **Cloud direct**: the learner's own key, called from the client. Used only in all-in-one mode.
+4. **Cloud direct**: the learner's own key, called from the client. Used only in all-in-one mode. On the web, this works only with providers that allow browser calls (CORS). Native apps call through native HTTP (`CapacitorHttp`, or `fetch` in React Native), which has no CORS. If a provider blocks browser calls, the feature is off in web all-in-one.
 
 A small policy table in the client picks an adapter per feature, from mode (backend or all-in-one), platform and availability. Changing where a feature runs means changing a row, not the feature.
 
@@ -50,9 +50,10 @@ What the spike can rely on:
 - **Capture.** Audio comes from a `Recorder` port as mono PCM (16 kHz is the target rate). On iOS it is a native plugin, so we control `AVAudioSession` and permissions. On the web it is `getUserMedia` plus an AudioWorklet. The spike does not depend on how the WebView handles the microphone.
 - **Tones.** `PitchTracker` should be plain TypeScript or WASM (a YIN-family tracker), so one implementation runs on the web and iOS at no cost per use.
 - **Syllables.** `SpeechRecognizer` can be backed by any of these. The spike should measure them on Taiwan Mandarin for accuracy, latency, model size and offline use:
-  - native iOS: WhisperKit (Core ML), sherpa-onnx (Paraformer, SenseVoice, Whisper models), Apple's Speech framework in on-device mode
+  - native iOS: WhisperKit (Core ML, now in [argmax-oss-swift](https://github.com/argmaxinc/argmax-oss-swift)), sherpa-onnx (Paraformer, SenseVoice, Whisper models), Apple's Speech framework (`SpeechAnalyzer` on iOS 26, `SFSpeechRecognizer` on-device before that)
   - in the WebView: Whisper through `transformers.js` / `onnxruntime-web` on WebGPU, with WASM as a fallback
   - cloud, as the baseline to beat
+- **Confidence per syllable.** Whisper decodes text and gives no reliable per-syllable confidence. CTC or alignment-based models (Paraformer, SenseVoice, or forced alignment over any recogniser) do. The spike decides which model provides scoring, and the port allows a result without a confidence.
 - **Parakeet.** The Parakeet models we know of cover English and European languages. The spike should check that a Mandarin Parakeet model exists before counting on it.
 - **Models are downloaded on demand**, not bundled, and cached on the device. The app size stays small, and only learners who use the feature download a model.
 - Either a native or a WebView recogniser fits this architecture. The spike picks on evidence, and the policy table records the result.

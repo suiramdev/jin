@@ -18,80 +18,118 @@ The usual pattern for Postgres plus oRPC is "the server is the truth, and the cl
 Some facts about the data make the problem easier:
 
 - **One person writes.** There is one learner per account and a few devices. There is no co-editing in the MVP: lesson sharing (v2) makes a copy.
-- **The busiest data is append-only.** A review is an event: item, skill, grade, time. Two devices' reviews never conflict. They merge by union.
+- **The busiest data is append-only.** A review is an event: item, skill, grade, time. Reviews from two devices never conflict, so they merge by union.
 - **Schedules are derived.** FSRS state per (item, skill), item states, streak and progress can all be recomputed from the content and the review log.
+
+This record holds whichever client ADR 0001 settles on. Where the Capacitor and React Native (Expo) paths differ, both are given.
 
 ## Data classes
 
 | Class | Examples | Where it lives | Synced? |
 | --- | --- | --- | --- |
-| Reference data | CC-CEDICT, CFDICT, OpenCC tables, stroke data, TOCFL lists | Versioned read-only SQLite files, built in CI, downloaded once (bundled in the iOS app) | No. Fetched by version. |
-| User content | Lessons, items (words, sentences, patterns), settings | Client SQLite | Yes: records with per-field last-writer-wins |
-| Review log | One row per answer | Client SQLite | Yes: append-only, merged by union |
+| Reference data | CC-CEDICT, CFDICT, OpenCC tables, stroke data, TOCFL lists | Versioned read-only SQLite files, built in CI, bundled in the iOS app or downloaded once on the web | No. A new version replaces the file. |
+| User content | Lessons, items (words, sentences, patterns), aliases, settings (including time zone) | Client SQLite | Yes. Records merge per field. |
+| Review log | One row per answer | Client SQLite | Yes. Rows are only inserted and merge by union. |
 | Derived state | FSRS cards, item states, streak, progress | Client SQLite, as a cache | No. Recomputed from the two classes above. |
 | Generated material | i+1 sentences, TTS audio | Client SQLite and files | Sentences yes, as content. Audio no: it is a local cache. |
 | Imports and recordings | Photos, PDFs, pronunciation takes | Client files | Imports are uploaded only when a cloud job needs them. Recordings never leave the device. |
+
+The streak and "today" are computed in the learner's time zone setting, which syncs, not in each device's clock.
 
 ## Options for sync
 
 | Option | Verdict |
 | --- | --- |
-| **Zero** (Rocicorp) | Rejected. Writes are rejected while offline ([mono#4949](https://github.com/rocicorp/mono/pull/4949)), which breaks "all practice offline". |
-| **ElectricSQL** | Rejected. It syncs reads only: writes still go through our own API, so we would build the write path and conflict rules anyway. It is also one more service to host. |
-| **PowerSync** | Viable, and the closest off-the-shelf fit (Postgres to client SQLite, with an offline upload queue). Rejected for now: it is one more service with its own storage next to Postgres, writes still go through our API, and it would make jin's sync model its sync rules. |
-| **LiveStore** | Event-sourced SQLite fits the review log well. Rejected: it owns the whole client data layer and its own sync protocol, and Postgres would become an event store behind a custom sync provider. That is a lot of lock-in for a small app. |
-| **CRDTs** (Automerge, Yjs, Loro) | Rejected. They are built for documents and shared text, which we do not have. We would lose SQL queries over the learner's base, which the i+1 check and exercise picking need. |
-| **Our own sync over oRPC** | **Chosen.** One writer, small volumes, and a conflict-free review log keep it small. |
+| **Zero** (Rocicorp) | Rejected. "Zero does not support offline writes" ([docs](https://zero.rocicorp.dev/docs/connection#offline)), which breaks "all practice offline". |
+| **Replicache** | Rejected. [Archived](https://github.com/rocicorp/replicache); Zero replaces it. |
+| **ElectricSQL** | Rejected. It syncs reads only: writes and conflict rules stay ours, and it is one more service to host. |
+| **CR-SQLite** | Rejected. No release since v0.16.3 (2024-01). |
+| **LiveStore** | Event-sourced SQLite fits the review log well. Rejected: it owns the whole client data layer and its own sync protocol, and Postgres would become an event store behind a custom sync provider. |
+| **CRDTs** (Automerge, Yjs, Loro) | Rejected. They are built for documents and shared text, which we do not have, and we would lose SQL queries over the learner's base. |
+| **Our own sync over oRPC** | Viable, but bigger than it looks. The client store, two SQLite adapters, tab ownership, an HLC outbox, paged pull, commit-ordered server cursors, tombstones, merging, client migrations and convergence tests come to roughly 3,000–4,000 lines with tests: weeks of solo work, plus maintenance. Kept as the fallback (below). |
+| **PowerSync** | **Chosen.** See below. |
+
+### Why PowerSync
+
+PowerSync replicates Postgres into SQLite on each client through its sync service, and queues local writes for upload through our own backend. Against the custom design, it removes most of the list above:
+
+- **Client store, on every target:** `@powersync/web` (wa-sqlite on OPFS, several tabs sharing one database through a shared worker), `@powersync/capacitor` (beta, 0.10.x, drives `@capacitor-community/sqlite`), `@powersync/react-native` (2.4.x). It also has a Tauri SDK. Queries go through `@powersync/drizzle-driver` (beta), so Drizzle stays the query builder (ADR 0002). Source: [powersync-js packages](https://github.com/powersync-ja/powersync-js/tree/main/packages).
+- **Ordering:** the service reads Postgres logical replication, which comes in commit order. The problem of a sequence number assigned before a late commit, which a hand-written `pull(sinceSeq)` has, does not arise.
+- **Client migrations mostly go away:** synced rows are stored as JSON, and the client schema is applied as views over them. Adding a table or column needs no client SQL migration (see Migrations).
+- **All-in-one mode is a documented pattern:** [local-only tables](https://docs.powersync.com/client-sdks/advanced/local-only-usage) that never fill the upload queue, copied into synced tables at sign-in.
+- **Hosting stays one stack:** the [service](https://github.com/powersync-ja/powersync-service) is Apache-2.0, ships as a Docker image, and can keep its bucket storage in Postgres (`module-postgres-storage`). It is one more container in the compose file, not one more database.
+
+What stays ours: the upload handler that writes to Postgres, the merge rules in it, the sync stream definitions, and the JWT that the service checks (better-auth's `jwt` plugin publishes the JWKS). That is about 1,000–1,500 lines with tests.
 
 ## Decision
 
 ### Client store
 
-- **SQLite on every client, through Drizzle** (ADR 0002) behind a `LocalDb` port:
-  - iOS: native SQLite via `@capacitor-community/sqlite`. It is not WebView storage, which the OS or WebKit may evict, and this database holds the learner's whole history.
-  - Web: the official SQLite WASM build on OPFS, in a Worker. One tab owns the database, chosen with the Web Locks API, and other tabs talk to it. The app calls `navigator.storage.persist()`.
-- Reactive queries in the UI read SQLite directly, through a thin TanStack Query layer invalidated by table writes.
+- **SQLite on every client through PowerSync**, with Drizzle as the query builder. Every write goes through PowerSync's write transactions. We never open our own transaction on the native SQLite plugin, which avoids clashes like `@capacitor-community/sqlite` wrapping each `run` in its own transaction.
+- iOS: native SQLite, through the Capacitor SDK or the React Native SDK, depending on ADR 0001. It is not WebView storage, which the OS may evict, and this database holds the learner's whole history.
+- Web: `@powersync/web` on OPFS. No COOP/COEP headers are needed. The app calls `navigator.storage.persist()`.
 - IDs are UUIDv7, generated on the client.
+- **One database file per account**, plus one for all-in-one use. Signing in to another account opens another file. Nothing moves between accounts without the learner saying so.
 
 ### Sync model
 
-- Every synced write runs in one local transaction that updates the table **and** appends a change to an `outbox`. A change looks like `{ id, entity, entityId, field, value, hlc, deviceId }`. `hlc` is a hybrid logical clock, so devices with wrong wall clocks still order correctly.
-- **Push:** `sync.push(changes[])` over oRPC. The server applies each change if its `hlc` is newer than the stored one for that field, gives it a server sequence number, and is idempotent by change `id`.
-- **Pull:** `sync.pull(sinceSeq)` returns changes after the client's cursor, in pages. The client applies them with the same rule.
-- Sync runs when the app comes to the foreground, a few seconds after local writes, and on a timer while open. It does not run live: one person rarely uses two devices at the same second. oRPC event iterators can add live sync later.
-- The server keeps the change log plus a materialised copy of each entity in Postgres (`packages/db`), scoped by user, so server features (AI generation) can query it.
-- Both sides carry a protocol version. A client on an older schema stops syncing and asks to update. It never writes data it cannot read.
+- **Down:** sync streams send the learner their own rows, filtered by user id. Soft-deleted rows are filtered out, so clients drop them.
+- **Up:** the upload queue sends batches to `sync.upload`, an oRPC procedure. The handler applies a batch in one Postgres transaction, holding a per-user advisory lock (`pg_advisory_xact_lock`) so that merge checks for one learner never race. Uploads are idempotent: a row id or review id seen before is not applied twice.
+- Every synced table has `trackMetadata` on. Each write carries `{ hlc, schemaVersion }` in `_metadata`. `hlc` is a hybrid logical clock, so devices with wrong wall clocks still order correctly.
+- The server keeps a per-field HLC map next to each row (a `jsonb` column), so it can compare each incoming field with the last one written.
 
 ### Conflict handling
 
 | Case | Rule |
 | --- | --- |
 | Same field edited on two devices | Last writer wins per **field**, by HLC. Fixing the pinyin on one device and the meaning on another keeps both edits. |
-| Reviews of the same item on two devices | Both are kept. The merged log is replayed to recompute that item's FSRS state (ts-fsrs can reschedule from a review history). |
-| Delete on one device, edit on another | A delete is a tombstone field (`deletedAt`) under the same rule, so the later action wins. Children of a deleted lesson are hidden, not destroyed, until the tombstone is older than the retention window. |
-| Same word added offline on two devices | Two rows exist after sync. A local dedupe pass merges items with the same natural key (lesson + characters) and moves their reviews onto the surviving row. |
+| Reviews of the same item on two devices | Both are kept (`insert … on conflict do nothing`). Review rows are never updated or moved. The merged log is replayed to recompute FSRS state; ts-fsrs can reschedule from a review history. |
+| Delete on one device, edit on another | Deletes are row-level and win. The server never purges a deleted row while the account exists, so a late edit from a device that was offline for months finds the tombstone and is dropped. Restoring is an explicit "restore" action, never a side effect of an edit. Deleting a lesson soft-deletes its items. Their reviews stay as history. |
+| Same word added on two devices | The handler checks the natural key (lesson, kind, normalised characters) under the per-user lock. The row with the lowest UUIDv7 survives. The other becomes an `alias(fromId → survivorId)` row, which syncs to every device. Reads and FSRS replay resolve item ids through aliases, so reviews never move. The server decides alone, so all devices agree. |
+| Same lesson on two devices (typically from all-in-one data meeting an account) | Same mechanism, with the normalised title as the natural key. |
+
+### Migrations
+
+- **Server:** Drizzle migrations for Postgres run in the `migrate` container (ADR 0002). Schema changes are **expand, then contract**:
+  1. Add the new column or table, nullable or with a default, and add it to the sync streams. Deploy the server.
+  2. Ship clients that read and write it.
+  3. Remove the old field only once the minimum supported client version is past it.
+- **Supported clients:** the server accepts uploads from the current schema version and the one before (N and N−1). It decodes each write with the codec for the `schemaVersion` in its `_metadata`, so writes that an older app version queued are upgraded on arrival. The codecs live in `packages/sync`, defined once. The App Store lags the web, so a web deploy must never cut off the iOS build that is live. A client older than N−1 keeps working offline, pauses sync and asks to update.
+- **Client:** synced and local-only tables need no SQL migrations, because PowerSync's client schema is views over JSON. Derived tables are caches, rebuilt when their shape changes. Reference data files are replaced, not migrated. One field list in `packages/sync` (name, logical type, codec) generates the client schema, and a test checks the Postgres Drizzle schema against it, so names and types cannot drift.
+- **Without PowerSync**, the gap would be real. Drizzle's `sqlite-proxy` migrator reads files with `node:fs`, which a WebView or browser does not have, and there is no Drizzle driver for Capacitor SQLite ([drizzle-orm#924](https://github.com/drizzle-team/drizzle-orm/issues/924)). We would bundle the SQL into the app and write a small migrator. On Expo, `drizzle-orm/expo-sqlite` ships a bundled migrator (`useMigrations`), and `expo-sqlite` runs on the web with WASM. The web build then needs COOP/COEP headers.
 
 ### All-in-one mode
 
 All-in-one is not a separate build. It is the same app with no server URL set, so sync and auth are off.
 
-- **Runs on:** the client's SQLite, `packages/core` in the app process, and reference data from the iOS bundle or a static file host. There is no server process anywhere.
-- **AI:** on-device adapters, or the learner's own API key called straight from the client. Without either, the cloud-only features (photo extraction, generation) fall back to manual entry. See ADR 0004.
-- **Web all-in-one:** the static build served from any static host, with data in OPFS.
-- **Backup:** with no server copy, the app offers a database export and import, and reminds the learner to use it on the web, where browser storage can be cleared.
-- **Moving to a backend:** signing in turns sync on, and the first push uploads everything. If the account already has data from another device, the merge rules above combine them, because the review logs union and the records merge per field.
-- **Leaving a backend:** signing out keeps the local copy, and the app keeps working in all-in-one mode.
+- **Runs on:** the all-in-one database, made of local-only tables only, so no upload queue grows. Also `packages/core` in the app process, and the reference data files. There is no server process anywhere.
+- **AI:** on-device adapters, or the learner's own API key (ADR 0004). Without either, the cloud-only features (photo extraction, generation) fall back to manual entry.
+- **Web all-in-one:** the static build, served from any static host, with data in OPFS.
+- **Backup:** with no server copy, the app offers export and import of the database file. On the web, where browser storage can be cleared, it reminds the learner to use it.
+- **Moving to a backend:** after sign-in, the app asks whether to add this device's data to the account. If yes, it copies the local-only rows into the account's database in one transaction, which queues them for upload. If the account already has data, the natural-key merge above handles duplicate lessons and items.
+- **Leaving a backend:** signing out keeps the account's database on the device, and the app reopens the all-in-one database.
+
+### Fallback: our own sync
+
+If PowerSync fails us (the beta SDKs, the service, or its model), we build the custom design, with these fixes from review:
+
+- Serialise pushes per user with an advisory lock, and take the cursor from a per-user counter row inside that transaction, so pulls never skip a commit.
+- Keep tombstones forever on the server. Clients whose cursor is older than the compaction horizon do a full resync.
+- Bundle migrations into the client.
+
+The conflict rules above stay the same.
 
 ## Consequences
 
-- We own a few hundred lines of sync code and its tests: HLC, the outbox, push and pull, merging, the dedupe pass. Property tests that replay random multi-device histories should show that devices converge.
-- Postgres stays the system of record for accounts and the place devices meet, but it is never on the practice path.
+- Sync costs us about 1,000–1,500 lines and one extra container, not a sync engine.
+- We depend on PowerSync. Its Capacitor SDK and Drizzle driver are beta; the web and React Native SDKs are not. The data stays in our Postgres and in plain SQLite on the device, and the fallback above is the way out.
+- The backend needs a JWT and JWKS endpoint for the sync service, as well as bearer tokens for the app.
+- Postgres stays the system of record for accounts and the place devices meet. It is never on the practice path.
 - Server-side features see a copy that is only as fresh as the learner's last sync.
-- Two Drizzle schemas and two sets of migrations: SQLite on the client, Postgres on the server (ADR 0002).
 - Web all-in-one data is only as durable as the browser's storage. Export is the safety net.
 
 ## Reopen if
 
 - A feature needs several people writing the same data, such as shared lessons that stay live after sharing.
-- We need partial sync, because a learner's base grows too big to hold on the device.
-- The sync code grows well past its budget. PowerSync is then the first option to look at again.
+- PowerSync's Capacitor SDK is still beta, or still breaking, when we ship iOS (if 0001 lands on Capacitor).
+- PowerSync's license or hosting changes.
