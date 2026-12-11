@@ -24,7 +24,7 @@ Keep the config as given, with these changes:
 
 | Piece | Choice | Why |
 | --- | --- | --- |
-| Client | Expo (React Native, Expo Router) with Uniwind: `--frontend native-uniwind` | ADR 0001. It replaces `tanstack-router`, and the `tauri` addon is dropped. |
+| Client | Expo (React Native, Expo Router): `--frontend native-bare` | ADR 0001. It replaces `tanstack-router`, and the `tauri` addon is dropped. The UI is Expo UI, styled from one token module with no Tailwind (ADR 0005). |
 | Server | Hono on Bun | Default in the config. It is small and runs anywhere. We do not need Elysia, which freenary uses. |
 | API | oRPC, with a contract package shared by the client and the server | Typed end to end, with OpenAPI for free, as in freenary. |
 | Auth | better-auth: Sign in with Apple and email OTP | The iOS app has no browser cookie jar to rely on. It uses bearer tokens (better-auth `bearer` plugin) kept in `expo-secure-store`. The web build, served on the API's domain, can use cookies. Its origin goes in CORS and in better-auth `trustedOrigins`; native requests carry no origin. Apple sign-in on iOS passes the native ID token to better-auth. Email OTP avoids needing deep links for magic links. The `jwt` plugin publishes the JWKS that the PowerSync service checks (ADR 0003). |
@@ -51,7 +51,7 @@ packages/api        oRPC contract (shared) and routers (server only)
 packages/auth       better-auth setup
 packages/ai         AI ports and adapters (ADR 0004)
 packages/reference  build pipeline for dictionary, conversion, stroke and TOCFL data
-packages/ui         React Native Reusables components on Uniwind, and our own
+packages/ui         design tokens, jin's components wrapping Expo UI, and exercise surfaces
 packages/env        env schemas, as in freenary
 packages/config     shared tsconfig
 ```

@@ -30,7 +30,7 @@ jin is a phone-first habit app (5–10 minutes a day, playful, Duolingo-like), s
 | On-device AI | WebGPU/WASM in the WebView, Swift, or Rust crates | WebGPU/WASM in the WebView, or Swift | In-process native runtimes: `react-native-executorch`, `whisper.rn`, ONNX Runtime |
 | Local SQLite with sync (ADR 0003) | PowerSync Tauri SDK | PowerSync Capacitor SDK (beta) | PowerSync React Native SDK (stable) |
 | Notifications, Apple sign-in | Official notification plugin; community Sign in with Apple plugins | Official and community plugins | `expo-notifications`, `expo-apple-authentication` (first-party) |
-| Can use shadcn/ui and Fluid Functionalism | Yes | Yes | No (they need the DOM). React Native Reusables is a shadcn port. |
+| Can use shadcn/ui and Fluid Functionalism | Yes | Yes | No (they need the DOM). Expo UI offers native SwiftUI and Compose controls instead (ADR 0005). |
 | Desktop app | Yes | No | No |
 
 A fully native SwiftUI app plus a separate web app was dropped at once: it means two codebases.
@@ -57,10 +57,10 @@ Capacitor keeps one real web app, and with it shadcn/ui and Fluid Functionalism 
 
 ## Decision
 
-**One Expo app (React Native, Expo Router) is the only client.** It builds for iOS and, through React Native Web, for the web. Android later is the same app. Tauri and Capacitor are not used. Starting from Better-T-Stack, the frontend is `native-uniwind` instead of `tanstack-router` plus the `tauri` addon.
+**One Expo app (React Native, Expo Router) is the only client.** It builds for iOS and, through React Native Web, for the web. Android later is the same app. Tauri and Capacitor are not used. Starting from Better-T-Stack, the frontend is `native-bare` instead of `tanstack-router` plus the `tauri` addon.
 
 - **Web:** Expo Router's single-page output (`web.output: "single"`), served as static files. It boots offline, and no server rendering is needed.
-- **UI kit:** React Native Reusables (the shadcn/ui port) on Uniwind (Tailwind for React Native). Fluid Functionalism's look and motion are rebuilt on Reanimated where we want them. A DOM-only component can still appear as an Expo DOM component (`'use dom'`), but only for one-offs, never as the UI.
+- **UI kit:** Expo UI (`@expo/ui`, native SwiftUI and Jetpack Compose components) for standard UI. React Native views, Reanimated and Skia for the exercise surfaces. See ADR 0005.
 - **Handwriting:** Skia on all platforms. On the web, CanvasKit loads lazily, only on the handwriting screen. Stroke data and checking live in `packages/core`, so a plain `<canvas>` web version (`.web.tsx`) stays a cheap fallback if CanvasKit costs too much.
 - **Device capabilities** (recorder, text recognition, local database, notifications, Apple sign-in, secure storage) sit behind TypeScript ports, with native and web adapters. Native code is Expo modules in Swift, written only where no maintained module fits. OCR over Apple Vision is the first one we expect to write.
 
@@ -68,7 +68,7 @@ Capacitor keeps one real web app, and with it shadcn/ui and Fluid Functionalism 
 
 - One codebase for iOS, the web and later Android, with native feel on the phone.
 - The web is app-like rather than a classic website. That suits a learning app behind sign-in or local data; it is not built for SEO.
-- shadcn/ui and Fluid Functionalism cannot be used directly. React Native Reusables comes close to shadcn; Fluid's details are our own work.
+- shadcn/ui and Fluid Functionalism cannot be the UI. Standard controls are native SwiftUI through Expo UI (ADR 0005).
 - Some features need a web-specific adapter: recording, OCR (cloud on the web), on-device models (WASM/WebGPU on the web).
 - On the web, CanvasKit adds a multi-megabyte download to the handwriting screen.
 - There is no desktop app. The web covers desktop browsers.
@@ -77,4 +77,4 @@ Capacitor keeps one real web app, and with it shadcn/ui and Fluid Functionalism 
 ## Reopen if
 
 - The web build is not good enough for daily use: too slow, inaccessible, or failing on trackpad handwriting.
-- React Native Reusables plus our own styling cannot reach the look we want, and DOM components do not fill the gap.
+- Expo UI cannot carry the standard UI (see ADR 0005's reopen conditions).
