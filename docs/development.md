@@ -57,7 +57,7 @@ CI fails when the migrations and the schema disagree: it replays the migrations 
 docker compose exec -T postgres dropdb -U postgres --if-exists jin_shadow
 docker compose exec -T postgres createdb -U postgres jin_shadow
 cd packages/db
-SHADOW_DATABASE_URL=postgresql://postgres:jin-dev-only@localhost:5432/jin_shadow \
+SHADOW_DATABASE_URL=postgresql://postgres:jin-dev-only@localhost:${POSTGRES_PORT:-5432}/jin_shadow \
   bunx prisma migrate diff --from-migrations prisma/migrations --to-schema prisma/schema --exit-code
 ```
 
@@ -118,7 +118,8 @@ The sample table is `notes`. Its fields are defined once, in `packages/sync`. Th
 
 - Writes go to the device's SQLite through PowerSync. Offline, they wait in its upload queue.
 - The queue uploads to `sync.upload` (oRPC), which applies a batch in one transaction under a per-user advisory lock. Deletes are soft. `applied` counts the writes that changed a row.
-- The upload accepts only the fields in `clientWritable` (`packages/sync`). Its validators are typed against that list, and a test checks every one reaches a column, so a new client field fails the typecheck or the tests until `packages/api/src/upload.ts` handles it.
+- The upload accepts only the fields in `clientWritable` (`packages/sync`). Its validators are typed against that list, and a test checks every one reaches a column, so a new client field fails the typecheck or the tests until `packages/api/src/upload.ts` handles it. Every synced field is in exactly one of `clientWritable` and `serverOwned`, which a test in `packages/sync` checks, so a new field cannot be left out of both.
+- The app waits up to 15 s for the account's database to open. If it fails or times out (private browsing, a full disk), it shows Try again; Sign out stays in the header.
 - PowerSync replicates Postgres and streams each learner's rows back down. It checks a short-lived JWT that better-auth's `jwt` plugin issues, against `/api/auth/jwks`.
 
 To add a synced table: add it to `packages/sync`, add its model to `packages/db/prisma/schema`, write the migration, and add it to the sync config and to the publication (in a migration). The tests fail until they agree.
