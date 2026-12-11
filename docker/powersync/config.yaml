@@ -1,0 +1,26 @@
+# PowerSync Open Edition. Reference: https://docs.powersync.com/self-hosting
+replication:
+  connections:
+    - type: postgresql
+      uri: !env PS_DATA_SOURCE_URI
+      sslmode: disable
+
+storage:
+  type: postgresql
+  uri: !env PS_STORAGE_SOURCE_URI
+  sslmode: disable
+
+port: 8080
+
+sync_config:
+  path: sync-config.yaml
+
+client_auth:
+  # better-auth's jwt plugin (packages/auth) publishes these keys.
+  jwks_uri: !env PS_JWKS_URI
+  # The JWKS is served by our own server on a private address.
+  block_local_jwks: false
+  audience: ["jin-powersync"]
+
+telemetry:
+  disable_telemetry_sharing: true

@@ -1,0 +1,30 @@
+{
+  "name": "@jin/db",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "check-types": "tsc --noEmit",
+    "test": "bun test",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "drizzle-kit migrate",
+    "db:studio": "drizzle-kit studio",
+    "env:generate": "varlock codegen"
+  },
+  "dependencies": {
+    "drizzle-orm": "catalog:",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@jin/config": "workspace:*",
+    "@jin/sync": "workspace:*",
+    "@types/bun": "catalog:",
+    "@types/pg": "^8.23.1",
+    "drizzle-kit": "0.31.11",
+    "typescript": "^6.0.3",
+    "varlock": "catalog:"
+  }
+}

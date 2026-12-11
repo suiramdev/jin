@@ -40,7 +40,8 @@ const CRITERIA: Readonly<
       instructions:
         "Does the report name the jin version or commit, and the device, platform or browser where the bug happens?",
       met: "It names a version or commit, or the device, platform or browser",
-      missing: "Name the jin version or commit, and the device or browser you use.",
+      missing:
+        "Name the jin version or commit, and the device or browser you use.",
       owner: "author",
       unmet: "No version, commit, device, platform or browser is named",
     },

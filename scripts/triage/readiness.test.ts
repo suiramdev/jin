@@ -164,7 +164,6 @@ describe("pull request readiness", () => {
 
     expect(plan.status).toBe("needs-info");
   });
-
 });
 
 describe("templateGaps", () => {
@@ -655,7 +654,7 @@ describe("good first issue", () => {
     const plan = planFor({
       answers: {
         ...wantsIt,
-            pr_summary: { noul: 0.9, type: "noul" },
+        pr_summary: { noul: 0.9, type: "noul" },
       },
       checklist: undefined,
       kind: "pull-request",

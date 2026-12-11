@@ -502,13 +502,7 @@ const triage = Effect.fnUntraced(function* triage() {
     }
   }
 
-  const typeSummary = yield* applyType(
-    client,
-    kind,
-    number,
-    plan.type,
-    dryRun
-  );
+  const typeSummary = yield* applyType(client, kind, number, plan.type, dryRun);
   const fieldSummary = yield* applyFields(client, number, plan, dryRun);
 
   const added = [

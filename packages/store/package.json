@@ -1,0 +1,43 @@
+{
+  "name": "@jin/store",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./reference": {
+      "browser": "./src/reference/index.web.ts",
+      "default": "./src/reference/index.ts"
+    }
+  },
+  "scripts": {
+    "build:worker": "bun scripts/build-worker.ts",
+    "check-types": "tsc --noEmit",
+    "test": "bun test",
+    "test:e2e": "node --import tsx --test e2e/*.e2e.test.ts"
+  },
+  "dependencies": {
+    "@jin/api": "workspace:*",
+    "@jin/sync": "workspace:*",
+    "@powersync/common": "catalog:",
+    "@powersync/drizzle-driver": "0.8.0",
+    "@sqlite.org/sqlite-wasm": "3.55.0-build1",
+    "drizzle-orm": "catalog:",
+    "uuidv7": "^1.2.1"
+  },
+  "devDependencies": {
+    "@jin/config": "workspace:*",
+    "@op-engineering/op-sqlite": "18.2.5",
+    "@orpc/client": "catalog:",
+    "@powersync/node": "1.4.1",
+    "@powersync/react-native": "2.4.4",
+    "@powersync/web": "2.7.2",
+    "@types/bun": "catalog:",
+    "tsx": "^4.21.0",
+    "typescript": "^6.0.3"
+  },
+  "peerDependencies": {
+    "@op-engineering/op-sqlite": "*",
+    "@powersync/react-native": "*",
+    "@powersync/web": "*"
+  }
+}

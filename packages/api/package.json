@@ -1,0 +1,28 @@
+{
+  "name": "@jin/api",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./contract": "./src/contract.ts",
+    "./router": "./src/router.ts",
+    "./context": "./src/context.ts"
+  },
+  "scripts": {
+    "check-types": "tsc --noEmit",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@jin/auth": "workspace:*",
+    "@jin/db": "workspace:*",
+    "@jin/sync": "workspace:*",
+    "@orpc/contract": "^1.17.3",
+    "@orpc/server": "catalog:",
+    "drizzle-orm": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@jin/config": "workspace:*",
+    "@types/bun": "catalog:",
+    "typescript": "^6.0.3"
+  }
+}

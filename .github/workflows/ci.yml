@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Lint, typecheck, unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: package.json
+
+      # Runs postinstall, which generates the env types the typecheck needs.
+      - run: bun install --frozen-lockfile
+
+      - name: Lint and format
+        run: bun run check
+
+      - name: Typecheck
+        run: bun run check-types
+
+      - name: Unit tests
+        run: bun run test
+
+  e2e:
+    name: Sync end to end
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: package.json
+
+      # The e2e devices run on PowerSync's Node SDK, which needs node:sqlite.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - run: bun install --frozen-lockfile
+
+      - name: Start Postgres, migrate, start PowerSync
+        run: bun run services:up
+
+      - name: Start the server
+        run: |
+          (cd apps/server && bun run src/index.ts > "$RUNNER_TEMP/server.log" 2>&1 &)
+          for _ in $(seq 1 30); do curl -sf http://localhost:3000/ && exit 0; sleep 1; done
+          cat "$RUNNER_TEMP/server.log"
+          exit 1
+
+      - name: Two devices sync through PowerSync
+        run: bun run --cwd packages/store test:e2e
+
+      - name: Logs
+        if: failure()
+        run: |
+          cat "$RUNNER_TEMP/server.log" || true
+          docker compose logs powersync postgres

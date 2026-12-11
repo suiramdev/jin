@@ -36,9 +36,7 @@ const MAX_CANDIDATE_TITLE_LENGTH = 200;
 
 const AREA_QUESTION: Question = {
   criteria: {
-    ...Object.fromEntries(
-      AREA_KEYS.map((key) => [key, AREAS[key].criterion])
-    ),
+    ...Object.fromEntries(AREA_KEYS.map((key) => [key, AREAS[key].criterion])),
     [NO_AREA]:
       "Repository tooling, CI or project housekeeping that belongs to no part of the app",
   },
