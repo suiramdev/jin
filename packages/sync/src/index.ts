@@ -20,10 +20,17 @@ export const notes = {
  */
 export const syncedTables = [notes] as const satisfies readonly SyncedTable[];
 
-/** Columns the client may write. The server owns `user_id` and `deleted_at`. */
+type SyncedTableName = (typeof syncedTables)[number]["name"];
+
+/**
+ * Columns the client may write. The upload accepts these and no others, so every synced field is
+ * in exactly one of `clientWritable` and `serverOwned`.
+ */
 export const clientWritable = {
   notes: ["body", "created_at"],
-} as const satisfies Record<
-  (typeof syncedTables)[number]["name"],
-  readonly string[]
->;
+} as const satisfies Record<SyncedTableName, readonly string[]>;
+
+/** Columns only the server writes: the owner, taken from the session, and the soft-delete tombstone. */
+export const serverOwned = {
+  notes: ["user_id", "deleted_at"],
+} as const satisfies Record<SyncedTableName, readonly string[]>;
