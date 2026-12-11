@@ -1,0 +1,10 @@
+{
+ "logreg: robotic 8 -> Meijia (TW)": "30/56 = 54% [41%-66%]",
+ "logreg: robotic 8 -> Tingting (CN)": "34/56 = 61% [48%-72%]",
+ "logreg: Meijia own voice, leave one syllable out": "42/56 = 75% [62%-84%]",
+ "logreg: Tingting own voice, leave one syllable out": "51/56 = 91% [81%-96%]",
+ "forest: robotic 8 -> Meijia (TW)": "26/56 = 46% [34%-59%]",
+ "forest: robotic 8 -> Tingting (CN)": "31/56 = 55% [42%-68%]",
+ "forest: Meijia own voice, leave one syllable out": "51/56 = 91% [81%-96%]",
+ "forest: Tingting own voice, leave one syllable out": "51/56 = 91% [81%-96%]"
+}

@@ -1,13 +1,13 @@
 """Per-voice view of results-asr.json: natural voice (Meijia) vs the robotic Eloquence voices."""
 import json, numpy as np
-from asr import py, EXPECT, words, syls
+from asr import py, EXPECT, expect, words, syls
 d = json.load(open("results-asr.json"))
 for name, r in d.items():
     h = r["hyp"]
     for label, vs in [("Meijia", {0}), ("other 8", set(range(1, 9)))]:
         sy = [m for m in syls if m["voice"] in vs]; wo = [m for m in words if m["voice"] in vs]
-        seg = lambda it: np.mean([py(h[m["path"]], False) == [p[:-1] for p in EXPECT[m["text"]]] for m in it])
-        ton = lambda it: np.mean([py(h[m["path"]]) == EXPECT[m["text"]] for m in it])
+        seg = lambda it: np.mean([py(h[m["path"]], False) == [p[:-1] for p in expect(m)] for m in it])
+        ton = lambda it: np.mean([py(h[m["path"]]) == expect(m) for m in it])
         # minimal pairs where the ASR got the segments right: did it also report the other tones?
         caught, n = 0, 0
         for a in wo:

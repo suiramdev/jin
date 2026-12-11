@@ -1,0 +1,12 @@
+{
+ "Meijia: minimal-pair tone error caught": "14/14",
+ "Meijia: syllable tone right": "33/56",
+ "Meijia: word: exact tones": "19/20",
+ "Tingting: minimal-pair tone error caught": "13/14",
+ "Tingting: syllable tone right": "36/56",
+ "Tingting: word: exact tones": "18/20",
+ "robotic: minimal-pair tone error caught": "88/112",
+ "robotic: syllable tone right": "209/448",
+ "robotic: word: exact tones": "113/160",
+ "median ms per word (encoder + 25 candidates)": 29.0
+}
