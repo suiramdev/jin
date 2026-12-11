@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
-import { SCHEMA_VERSION } from "@jin/sync";
+import { SCHEMA_VERSION, clientWritable } from "@jin/sync";
 
 import { MAX_UPLOAD_OPS, contract, uploadOp } from "./contract";
-import { isSupportedSchemaVersion } from "./upload";
+import { isSupportedSchemaVersion, planNoteOp } from "./upload";
 
 const id = "01a26554-6818-77c1-82c6-0e53a63bf6ea";
 
@@ -45,5 +45,59 @@ describe("schema versions", () => {
     expect(isSupportedSchemaVersion(SCHEMA_VERSION - 1)).toBe(true);
     expect(isSupportedSchemaVersion(SCHEMA_VERSION - 2)).toBe(false);
     expect(isSupportedSchemaVersion(SCHEMA_VERSION + 1)).toBe(false);
+  });
+});
+
+const everyClientField = {
+  body: "你好",
+  created_at: "2026-12-11T10:00:00.000Z",
+} satisfies Record<(typeof clientWritable.notes)[number], string>;
+
+const writtenColumns = (columns: Record<string, string | undefined> = {}) =>
+  Object.values(columns).filter((value) => value !== undefined);
+
+describe("planning a note op", () => {
+  test("a put writes every client-writable field to a column", () => {
+    const plan = planNoteOp({
+      op: "PUT",
+      table: "notes",
+      id,
+      data: everyClientField,
+    });
+
+    expect(plan.write).toBe("upsert");
+
+    expect(writtenColumns(plan.columns)).toHaveLength(
+      clientWritable.notes.length
+    );
+  });
+
+  test("a patch writes the client-writable fields it carries", () => {
+    const plan = planNoteOp({
+      op: "PATCH",
+      table: "notes",
+      id,
+      data: { body: "再见", user_id: "someone-else" },
+    });
+
+    expect(plan.write).toBe("update");
+    expect(writtenColumns(plan.columns)).toEqual(["再见"]);
+  });
+
+  test("a patch with no client-writable field writes nothing", () => {
+    const plan = planNoteOp({
+      op: "PATCH",
+      table: "notes",
+      id,
+      data: { user_id: "someone-else" },
+    });
+
+    expect(plan).toEqual({});
+  });
+
+  test("an invalid put is an error", () => {
+    const plan = planNoteOp({ op: "PUT", table: "notes", id, data: {} });
+
+    expect(plan.error).toBeDefined();
   });
 });
