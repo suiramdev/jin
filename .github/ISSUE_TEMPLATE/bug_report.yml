@@ -1,0 +1,53 @@
+name: Bug report
+description: Report a problem with jin
+type: Bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this form for jin bugs. Include enough detail for someone else to reproduce the issue.
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Lessons, entry and import
+        - Spaced repetition, generation or audio
+        - Exercises
+        - Practice home, reminders, streak or progress
+        - Accounts, settings, sync or install
+        - Other
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Version and device
+      description: The jin version or commit, and where you run it (iPhone model and iOS version, browser, all-in-one mode or with a backend).
+      placeholder: main @ abc1234, iPhone 15 on iOS 19, all-in-one mode
+    validations:
+      required: false
+
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: Describe the bug in your own words. Include a short summary, reproduction steps, and anything else that seems relevant.
+      placeholder: |
+        Short summary:
+        The tones exercise ...
+
+        What happened?
+
+        What did you expect?
+
+        How can we reproduce it?
+        1. ...
+        2. ...
+        3. ...
+
+        Anything else that might help (logs, screenshots):
+    validations:
+      required: true
