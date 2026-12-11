@@ -15,7 +15,10 @@ export default function RootLayout() {
           <StatusBar barStyle="dark-content" />
           <UpdatePrompt />
           <Stack
-            screenOptions={{ contentStyle: { backgroundColor: color.surface } }}
+            screenOptions={{
+              contentStyle: { backgroundColor: color.surface },
+              headerTransparent: false,
+            }}
           >
             <Stack.Screen name="index" options={{ title: "jin" }} />
           </Stack>
