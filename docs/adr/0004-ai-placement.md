@@ -7,7 +7,7 @@
 
 ## Context
 
-Several features use AI: OCR (#8, #9), structuring what OCR extracts into words, sentences and patterns (#8, #9), i+1 sentence generation (#13), TTS (#14), and pronunciation scoring (#21, #22). The product doc asks for each one to run on-device or in the cloud depending on cost and performance. It must also work in all-in-one mode, where no server holds an API key. The pronunciation spike (#21) is running in parallel and needs to know where its models are allowed to run.
+Several features use AI: OCR (#8, #9), structuring what OCR extracts into words, sentences and patterns (#8, #9), i+1 sentence generation (#13), TTS (#14), and pronunciation scoring (#21, #22). The product doc asks for each one to run on-device or in the cloud depending on cost and performance. It must also work in all-in-one mode, where no server holds an API key. The pronunciation spike (#21) has reported: scoring is not proven yet, and #22 is deferred from the MVP ([spike report](../spikes/pronunciation-scoring.md) ([#34](https://github.com/suiramdev/jin/pull/34))).
 
 ## Decision
 
@@ -41,23 +41,25 @@ A small policy table in the client picks an adapter per feature, from mode (back
 | Extraction | Cloud LLM, server or direct | Manual entry | Mixed hanzi, pinyin and French or English notes need a strong model. Every result is reviewed anyway. On-device LLMs (Apple Foundation Models on Apple Intelligence devices) are a later experiment, not a dependency. |
 | i+1 generation | Cloud LLM. A batch is generated ahead while online and stored as content, so practice stays offline. | Practice uses lesson sentences only | Quality matters, and the known-word check in `core` filters the output. |
 | TTS | Cloud neural zh-TW voice, cached as audio files | Platform voice (AVSpeechSynthesizer zh-TW on iOS, Web Speech where a zh-TW voice exists) | Taiwan Mandarin voice quality. Cached audio keeps playback offline. All-in-one mode uses the platform voice by default. |
-| Pronunciation | On-device, see below | Feature off | Latency, offline use and cost all point to on-device. |
+| Pronunciation | **Deferred from the MVP.** #22 returns when the settling test in the [spike report](../spikes/pronunciation-scoring.md) ([#34](https://github.com/suiramdev/jin/pull/34)) passes. When it does, on-device (see below). | Feature off | The spike found scoring not proven on learner speech. When it ships, latency, offline use and cost all point to on-device. |
 
-### The on-device path for pronunciation (#21)
+### The on-device path for pronunciation (#21, deferred)
 
-What the spike can rely on:
+This is the path #22 takes if the settling test passes. The spike's leading approach is **forced-candidate scoring**: CTC posteriors from an on-device model (SenseVoiceSmall in the spike) are scored against every tone sequence for the expected syllables. That fits the `SpeechRecognizer` port as it is.
+
+The parts that still hold:
 
 - **Capture.** Audio comes from a `Recorder` port as mono PCM (16 kHz is the target rate). On iOS it is `react-native-audio-api` (the Web Audio API on native, with recording and audio-thread worklets), so we control `AVAudioSession` and permissions. On the web it is the browser's Web Audio API with `getUserMedia`. Both expose the same Web Audio interface.
 - **Tones.** `PitchTracker` should be plain TypeScript or WASM (a YIN-family tracker), written against Web Audio, so one implementation runs on iOS (in an audio worklet through `react-native-audio-api`) and on the web, at no cost per use.
-- **Syllables.** `SpeechRecognizer` can be backed by any of these. The spike should measure them on Taiwan Mandarin for accuracy, latency, model size and offline use:
+- **Syllables.** `SpeechRecognizer` can be backed by any of these. The settling test picks among them:
   - native iOS: WhisperKit (Core ML, now in [argmax-oss-swift](https://github.com/argmaxinc/argmax-oss-swift)), sherpa-onnx (Paraformer, SenseVoice, Whisper models), Apple's Speech framework (`SpeechAnalyzer` on iOS 26, `SFSpeechRecognizer` on-device before that)
   - in React Native: `whisper.rn`, `react-native-executorch`
   - on the web: Whisper through `transformers.js` / `onnxruntime-web` on WebGPU, with WASM as a fallback
   - cloud, as the baseline to beat
-- **Confidence per syllable.** Whisper decodes text and gives no reliable per-syllable confidence. CTC or alignment-based models (Paraformer, SenseVoice, or forced alignment over any recogniser) do. The spike decides which model provides scoring, and the port allows a result without a confidence.
-- **Parakeet.** The Parakeet models we know of cover English and European languages. The spike should check that a Mandarin Parakeet model exists before counting on it.
+- **Confidence per syllable.** Whisper decodes text and gives no reliable per-syllable confidence. CTC or alignment-based models (Paraformer, SenseVoice, or forced alignment over any recogniser) do. The spike points to CTC models with forced-candidate scoring. The port still allows a result without a confidence.
+- **Parakeet.** A Mandarin Parakeet exists (`parakeet-ctc-riva-0-6b-unified-zh-cn`, with a Core ML conversion). It is another CTC candidate.
 - **Models are downloaded on demand**, not bundled, and cached on the device. The app size stays small, and only learners who use the feature download a model.
-- iOS and the web may end up with different recognisers behind the same port. The spike picks on evidence, and the policy table records the result.
+- iOS and the web may end up with different recognisers behind the same port. The settling test picks on evidence, and the policy table records the result.
 
 ## Consequences
 
@@ -68,6 +70,6 @@ What the spike can rely on:
 
 ## Reopen if
 
-- #21 returns a no-go. The pronunciation rows and the `SpeechRecognizer` port then go.
+- The settling test passes: #22 comes back into scope, and the pronunciation row moves to on-device. If it fails, the pronunciation row and the `SpeechRecognizer` port go.
 - Cloud costs, once the business model is decided, push extraction or generation on-device.
 - On-device LLMs get good enough at structured extraction in Traditional Chinese.
