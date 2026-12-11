@@ -85,7 +85,7 @@ Public app for any learner. Open source or closed and paid: undecided.
 
 In: architecture (backend/frontend split, all-in-one mode, local-first), auth, profile & settings, lessons, manual entry, photo and PDF import with review, reference data, FSRS, level-aware generation, TTS, recognition, listening, tones, sentence reconstruction, handwriting, translation, free practice home, reminders, streak, progress view.
 
-Conditional: pronunciation scoring (depends on the spike).
+Deferred: pronunciation scoring (#22), decided 2026-12-11 after the spike (#21). It reopens when the settling test in [docs/spikes/pronunciation-scoring.md](spikes/pronunciation-scoring.md) passes.
 
 Out (v2+): starter content, lesson sharing, guided path, XP/leagues, Android.
 

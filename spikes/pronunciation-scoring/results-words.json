@@ -1,0 +1,93 @@
+{
+ "summary": {
+  "n_correct": 160,
+  "n_wrong": 150,
+  "auc": 0.753,
+  "paired_win_rate": 0.74,
+  "threshold_at_90pct_accept": 5.2,
+  "wrong_rejected_at_that_threshold": 0.447,
+  "median_correct": 2.81,
+  "median_wrong": 5.03
+ },
+ "by_target": {
+  "一個": {
+   "correct": 2.36,
+   "no sandhi": 5.9
+  },
+  "一天": {
+   "correct": 3.39,
+   "no sandhi": 5.33
+  },
+  "不是": {
+   "correct": 5.29,
+   "no sandhi": 7.25
+  },
+  "你好": {
+   "correct": 4.62,
+   "no sandhi": 5.25
+  },
+  "同意": {
+   "correct": 1.6,
+   "wrong tones (統一)": 5.18
+  },
+  "媽媽": {
+   "correct": 2.02
+  },
+  "實踐": {
+   "correct": 2.41,
+   "wrong tones (時間)": 5.34
+  },
+  "時間": {
+   "correct": 3.92,
+   "wrong tones (實踐)": 6.1
+  },
+  "水餃": {
+   "correct": 5.21,
+   "wrong tones (睡覺)": 3.02,
+   "no sandhi": 5.55
+  },
+  "睡覺": {
+   "correct": 2.58,
+   "wrong tones (水餃)": 5.4
+  },
+  "統一": {
+   "correct": 3.56,
+   "wrong tones (同意)": 6.61
+  },
+  "練習": {
+   "correct": 1.45,
+   "wrong tones (聯繫)": 4.75
+  },
+  "老師": {
+   "correct": 1.45,
+   "wrong tones (老是)": 3.42
+  },
+  "老是": {
+   "correct": 1.53,
+   "wrong tones (老師)": 3.02
+  },
+  "聯繫": {
+   "correct": 3.65,
+   "wrong tones (練習)": 1.93
+  },
+  "語言": {
+   "correct": 2.69,
+   "wrong tones (預言)": 1.97
+  },
+  "謝謝": {
+   "correct": 3.66
+  },
+  "買賣": {
+   "correct": 4.81,
+   "wrong tones (賣麥)": 2.78
+  },
+  "賣麥": {
+   "correct": 2.35,
+   "wrong tones (買賣)": 5.25
+  },
+  "預言": {
+   "correct": 2.04,
+   "wrong tones (語言)": 3.41
+  }
+ }
+}
