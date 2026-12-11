@@ -1,5 +1,7 @@
 # Spike: pronunciation scoring (#21)
 
+> **Decision (Marius, 2026-12-11): #22 is deferred from the MVP. Reopen it when the [settling test](#settling-test-next-step-about-a-day) passes.**
+
 - Date: 2026-12-11, revised after the review on #34
 - Question: can Taiwan Mandarin pronunciation be scored per syllable and per tone, reliably, at a reasonable cost?
 - Rule (Marius): pronunciation ships only with automatic scoring. Otherwise #22 leaves the MVP.
@@ -14,7 +16,7 @@ The evidence shows neither a go nor a no-go:
 - One approach looks strong: **forced-candidate scoring**. It scores only the expected syllables, trying every tone, using a speech model's frame posteriors instead of a free transcript.
 - Several vendor APIs return per-syllable tone scores.
 
-**#22 stays conditional.** Run the settling test below: about a day of work plus an hour of a tutor's time. Its go criteria decide whether #22 is in the MVP. Until then, the first build does not depend on it.
+**#22 is deferred from the MVP** (see the decision above). The settling test below takes about a day of work plus an hour of a tutor's time. Its go criteria decide when #22 comes back.
 
 ## Leading approach: forced-candidate scoring
 
@@ -128,7 +130,7 @@ None documents support for a Taiwan accent. ADR 0004 already allows cloud adapte
 
 That needs at least 100 erroneous and 300 correct syllables.
 
-If either scorer passes, #22 is a go with that scorer behind the `SpeechRecognizer` port. If neither does, #22 leaves the MVP.
+If either scorer passes, #22 is reopened, with that scorer behind the `SpeechRecognizer` port. If neither does, #22 stays deferred.
 
 ## What the stack needs (#33)
 
