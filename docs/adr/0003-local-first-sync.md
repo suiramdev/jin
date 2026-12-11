@@ -25,7 +25,7 @@ Some facts about the data make the problem easier:
 
 | Class | Examples | Where it lives | Synced? |
 | --- | --- | --- | --- |
-| Reference data | CC-CEDICT, CFDICT, OpenCC tables, stroke data, TOCFL lists | Versioned read-only SQLite files, built in CI, bundled in the iOS app or downloaded once on the web | No. A new version replaces the file. |
+| Reference data | CC-CEDICT, CFDICT, OpenCC tables, stroke data, TOCFL lists | Versioned read-only SQLite files, built in CI with indexes and FTS5 tables, bundled in the iOS app or downloaded once on the web | No. A new version replaces the file. |
 | User content | Lessons, items (words, sentences, patterns), aliases, settings (including time zone) | Client SQLite | Yes. Records merge per field. |
 | Review log | One row per answer | Client SQLite | Yes. Rows are only inserted and merge by union. |
 | Derived state | FSRS cards, item states, streak, progress | Client SQLite, as a cache | No. Recomputed from the two classes above. |
@@ -51,11 +51,11 @@ The streak and "today" are computed in the learner's time zone setting, which sy
 
 PowerSync replicates Postgres into SQLite on each client through its sync service, and queues local writes for upload through our own backend. Against the custom design, it removes most of the list above:
 
-- **Client store, on every target:** `@powersync/web` (wa-sqlite on OPFS, several tabs sharing one database through a shared worker), `@powersync/react-native` (2.4.x, stable), with a [React Native Web demo](https://github.com/powersync-ja/powersync-js/tree/main/demos/react-native-web-supabase-todolist) that pairs it with the web SDK. It also has Capacitor (beta) and Tauri SDKs. Queries go through `@powersync/drizzle-driver` (beta), so Drizzle stays the query builder (ADR 0002). Source: [powersync-js packages](https://github.com/powersync-ja/powersync-js/tree/main/packages).
+- **Client store, on every target:** `@powersync/web` (wa-sqlite on OPFS, several tabs sharing one database through a shared worker), `@powersync/react-native` (2.4.x, GA; it uses `op-sqlite`, so it needs an Expo dev build, not Expo Go). PowerSync lists React Native **Web** support as beta, pairing the React Native SDK with the web SDK ([demo](https://github.com/powersync-ja/powersync-js/tree/main/demos/react-native-web-supabase-todolist)). It also has Capacitor (beta) and Tauri (alpha) SDKs. Queries go through `@powersync/drizzle-driver` (beta), so Drizzle stays the query builder (ADR 0002). Source: [powersync-js packages](https://github.com/powersync-ja/powersync-js/tree/main/packages).
 - **Ordering:** the service reads Postgres logical replication, which comes in commit order. The problem of a sequence number assigned before a late commit, which a hand-written `pull(sinceSeq)` has, does not arise.
 - **Client migrations mostly go away:** synced rows are stored as JSON, and the client schema is applied as views over them. Adding a table or column needs no client SQL migration (see Migrations).
 - **All-in-one mode is a documented pattern:** [local-only tables](https://docs.powersync.com/client-sdks/advanced/local-only-usage) that never fill the upload queue, copied into synced tables at sign-in.
-- **Hosting stays one stack:** the [service](https://github.com/powersync-ja/powersync-service) is Apache-2.0, ships as a Docker image, and can keep its bucket storage in Postgres (`module-postgres-storage`). It is one more container in the compose file, not one more database.
+- **Hosting stays one stack:** the self-hosted Open Edition of the [service](https://github.com/powersync-ja/powersync-service) is Apache-2.0 and free (hardened images and early security patches are Enterprise-only, so we pin versions and watch releases), ships as a Docker image, and can keep its bucket storage in Postgres (`module-postgres-storage`). It is one more container in the compose file, not one more database.
 
 What stays ours: the upload handler that writes to Postgres, the merge rules in it, the sync stream definitions, and the JWT that the service checks (better-auth's `jwt` plugin publishes the JWKS). That is about 1,000–1,500 lines with tests.
 
@@ -65,7 +65,15 @@ What stays ours: the upload handler that writes to Postgres, the merge rules in 
 
 - **SQLite on every client through PowerSync**, with Drizzle as the query builder. Every write goes through PowerSync's write transactions. We never open our own transactions on the SQLite connection.
 - iOS (and later Android): native SQLite through `@powersync/react-native`. This database holds the learner's whole history.
-- Web (the Expo web build): `@powersync/web` on OPFS, chosen through a `.web.ts` platform file. No COOP/COEP headers are needed. The app calls `navigator.storage.persist()`.
+- Web (the Expo web build): `@powersync/web`, chosen through a `.web.ts` platform file. It defaults to IndexedDB, so we set the OPFS VFS explicitly (`OPFSCoopSyncVFS`), which needs no COOP/COEP headers. The app calls `navigator.storage.persist()`.
+
+### Reference data
+
+The PowerSync database cannot open arbitrary files, so reference data has its own read-only reader behind a `ReferenceDb` port.
+
+- **iOS:** `expo-sqlite`, opening the bundled files, with FTS enabled in its config plugin.
+- **Web:** the official SQLite WASM build (`@sqlite.org/sqlite-wasm`, which includes FTS5) on the `opfs-sahpool` VFS, in a worker. On first run, or when the version changes, the file is downloaded and imported into OPFS (`importDb`). That VFS needs no COOP/COEP headers. We do not use `expo-sqlite` on the web: it needs COOP/COEP and its web build has no FTS.
+- **Search:** lookups by characters and by pinyin use plain indexes. Searching meanings ("find the word for *apple*") uses FTS5 tables built in CI.
 - IDs are UUIDv7, generated on the client.
 - **One database file per account**, plus one for all-in-one use. Signing in to another account opens another file. Nothing moves between accounts without the learner saying so.
 
@@ -84,7 +92,7 @@ What stays ours: the upload handler that writes to Postgres, the merge rules in 
 | Reviews of the same item on two devices | Both are kept (`insert … on conflict do nothing`). Review rows are never updated or moved. The merged log is replayed to recompute FSRS state; ts-fsrs can reschedule from a review history. |
 | Delete on one device, edit on another | Deletes are row-level and win. The server never purges a deleted row while the account exists, so a late edit from a device that was offline for months finds the tombstone and is dropped. Restoring is an explicit "restore" action, never a side effect of an edit. Deleting a lesson soft-deletes its items. Their reviews stay as history. |
 | Same word added on two devices | The handler checks the natural key (lesson, kind, normalised characters) under the per-user lock. The row with the lowest UUIDv7 survives. The other becomes an `alias(fromId → survivorId)` row, which syncs to every device. Reads and FSRS replay resolve item ids through aliases, so reviews never move. The server decides alone, so all devices agree. |
-| Same lesson on two devices (typically from all-in-one data meeting an account) | Same mechanism, with the normalised title as the natural key. |
+| Same lesson on two devices (typically from all-in-one data meeting an account) | Same mechanism. The natural key is the normalised title plus the lesson's source (the textbook or teacher), so "Lesson 3" from two different books stays apart. |
 
 ### Migrations
 
@@ -102,9 +110,9 @@ All-in-one is not a separate build. It is the same app with no server URL set, s
 
 - **Runs on:** the all-in-one database, made of local-only tables only, so no upload queue grows. Also `packages/core` in the app process, and the reference data files. There is no server process anywhere.
 - **AI:** on-device adapters, or the learner's own API key (ADR 0004). Without either, the cloud-only features (photo extraction, generation) fall back to manual entry.
-- **Web all-in-one:** the static build, served from any static host, with data in OPFS.
+- **Web all-in-one:** the static build with its service worker (ADR 0001), served from any static host, with data in OPFS.
 - **Backup:** with no server copy, the app offers export and import of the database file. On the web, where browser storage can be cleared, it reminds the learner to use it.
-- **Moving to a backend:** after sign-in, the app asks whether to add this device's data to the account. If yes, it copies the local-only rows into the account's database in one transaction, which queues them for upload. If the account already has data, the natural-key merge above handles duplicate lessons and items.
+- **Moving to a backend:** after sign-in, the app asks whether to add this device's data to the account. If yes, it reads the all-in-one database and writes the rows in one write transaction on the account's database, which queues them for upload. If the account already has data, the natural-key merge above handles duplicate lessons and items.
 - **Leaving a backend:** signing out keeps the account's database on the device, and the app reopens the all-in-one database.
 
 ### Fallback: our own sync
@@ -120,8 +128,8 @@ The conflict rules above stay the same.
 ## Consequences
 
 - Sync costs us about 1,000–1,500 lines and one extra container, not a sync engine.
-- We depend on PowerSync. Its Drizzle driver is beta; the web and React Native SDKs are not. The data stays in our Postgres and in plain SQLite on the device, and the fallback above is the way out.
-- The backend needs a JWT and JWKS endpoint for the sync service, as well as bearer tokens for the app.
+- We depend on PowerSync. The React Native and web SDKs are GA. React Native Web support and the Drizzle driver are beta, so the web is the riskier target. The data stays in our Postgres and in plain SQLite on the device, and the fallback above is the way out.
+- The backend needs a JWT and JWKS endpoint for the sync service, as well as the session handling for the app (ADR 0002).
 - Postgres stays the system of record for accounts and the place devices meet. It is never on the practice path.
 - Server-side features see a copy that is only as fresh as the learner's last sync.
 - Web all-in-one data is only as durable as the browser's storage. Export is the safety net.

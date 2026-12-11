@@ -49,15 +49,15 @@ This is the path #22 takes if the settling test passes. The spike's leading appr
 
 The parts that still hold:
 
-- **Capture.** Audio comes from a `Recorder` port as mono PCM (16 kHz is the target rate). On iOS it is `react-native-audio-api` (the Web Audio API on native, with recording and audio-thread worklets), so we control `AVAudioSession` and permissions. On the web it is the browser's Web Audio API with `getUserMedia`. Both expose the same Web Audio interface.
-- **Tones.** `PitchTracker` should be plain TypeScript or WASM (a YIN-family tracker), written against Web Audio, so one implementation runs on iOS (in an audio worklet through `react-native-audio-api`) and on the web, at no cost per use.
+- **Capture.** Audio comes from a `Recorder` port as mono PCM (16 kHz is the target rate). On iOS it is `react-native-audio-api`'s recorder, so we control `AVAudioSession` and permissions. It has no web recorder, so the web uses the browser's own `getUserMedia` and an AudioWorklet. The two adapters differ; both deliver `Float32Array` frames.
+- **Tones.** `PitchTracker` is plain TypeScript over `Float32Array` (a YIN-family tracker, pYIN for voicing per the spike), with no audio API in it. Each platform hosts it: on the JS thread on iOS, in an AudioWorklet or worker on the web. One implementation, at no cost per use. Audio-thread worklets on React Native (`react-native-audio-worklets`, 0.1) are too young to depend on.
 - **Syllables.** `SpeechRecognizer` can be backed by any of these. The settling test picks among them:
   - native iOS: WhisperKit (Core ML, now in [argmax-oss-swift](https://github.com/argmaxinc/argmax-oss-swift)), sherpa-onnx (Paraformer, SenseVoice, Whisper models), Apple's Speech framework (`SpeechAnalyzer` on iOS 26, `SFSpeechRecognizer` on-device before that)
   - in React Native: `whisper.rn`, `react-native-executorch`
   - on the web: Whisper through `transformers.js` / `onnxruntime-web` on WebGPU, with WASM as a fallback
   - cloud, as the baseline to beat
 - **Confidence per syllable.** Whisper decodes text and gives no reliable per-syllable confidence. CTC or alignment-based models (Paraformer, SenseVoice, or forced alignment over any recogniser) do. The spike points to CTC models with forced-candidate scoring. The port still allows a result without a confidence.
-- **Parakeet.** A Mandarin Parakeet exists (`parakeet-ctc-riva-0-6b-unified-zh-cn`, with a Core ML conversion). It is another CTC candidate.
+- **Parakeet.** A Mandarin Parakeet exists (`parakeet-ctc-riva-0-6b-unified-zh-cn` on NGC, and a Core ML conversion, `FluidInference/parakeet-ctc-0.6b-zh-cn-coreml`). It is another CTC candidate.
 - **Models are downloaded on demand**, not bundled, and cached on the device. The app size stays small, and only learners who use the feature download a model.
 - iOS and the web may end up with different recognisers behind the same port. The settling test picks on evidence, and the policy table records the result.
 
