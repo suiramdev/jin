@@ -71,8 +71,8 @@ What stays ours: the upload handler that writes to Postgres, the merge rules in 
 
 The PowerSync database cannot open arbitrary files, so reference data has its own read-only reader behind a `ReferenceDb` port.
 
-- **iOS:** `expo-sqlite`, opening the bundled files, with FTS enabled in its config plugin.
-- **Web:** the official SQLite WASM build (`@sqlite.org/sqlite-wasm`, which includes FTS5) on the `opfs-sahpool` VFS, in a worker. On first run, or when the version changes, the file is downloaded and imported into OPFS (`importDb`). That VFS needs no COOP/COEP headers. We do not use `expo-sqlite` on the web: it needs COOP/COEP and its web build has no FTS.
+- **iOS:** `op-sqlite`, which PowerSync already pulls in, opening the bundled files read-only, with `fts5` enabled in its build config. That avoids shipping a second SQLite build.
+- **Web:** the official SQLite WASM build (`@sqlite.org/sqlite-wasm`, which includes FTS5) on the `opfs-sahpool` VFS, in a worker. On first run, or when the version changes, the file is downloaded and imported into OPFS (`importDb`). That VFS needs no COOP/COEP headers, but it can be open in only one tab at a time. So one tab owns the reference database: the first to take a Web Lock opens it in its worker. Other tabs send queries over a `BroadcastChannel` and get rows back. When the owner tab closes, its lock is released, and the next tab waiting on the lock takes over. Reference queries are small read-only lookups, so the extra hop costs little. We do not use `expo-sqlite` on the web: it needs COOP/COEP and its web build has no FTS.
 - **Search:** lookups by characters and by pinyin use plain indexes. Searching meanings ("find the word for *apple*") uses FTS5 tables built in CI.
 - IDs are UUIDv7, generated on the client.
 - **One database file per account**, plus one for all-in-one use. Signing in to another account opens another file. Nothing moves between accounts without the learner saying so.
