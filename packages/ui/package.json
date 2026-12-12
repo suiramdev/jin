@@ -3,24 +3,64 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./action-bar": "./src/action-bar.tsx",
+    "./badge": "./src/badge.tsx",
+    "./banner": "./src/banner.tsx",
     "./button": "./src/button.tsx",
+    "./empty-state": "./src/empty-state.tsx",
+    "./font": {
+      "browser": "./src/foundations/font.web.ts",
+      "default": "./src/foundations/font.ts"
+    },
+    "./icon-button": "./src/icon-button.tsx",
+    "./icon-tile": "./src/icon-tile.tsx",
+    "./large-title-header": "./src/large-title-header.tsx",
+    "./list-button": "./src/list-button.tsx",
+    "./list-section": "./src/list-section.tsx",
+    "./logo": "./src/logo.tsx",
+    "./logo-write": "./src/logo-write.tsx",
+    "./nav-bar": "./src/nav-bar.tsx",
+    "./section-header": "./src/section-header.tsx",
+    "./setting-row": "./src/setting-row.tsx",
+    "./spinner": "./src/spinner.tsx",
+    "./switch": "./src/switch.tsx",
+    "./symbol-icon": "./src/foundations/symbol-icon.tsx",
+    "./tag": "./src/tag.tsx",
     "./text-field": "./src/text-field.tsx",
-    "./tokens": "./src/tokens.ts"
+    "./tokens": "./src/foundations/tokens.ts"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "bun test"
   },
   "devDependencies": {
+    "@expo-google-fonts/inter": "^0.4.3",
+    "@expo-google-fonts/nunito": "^0.4.2",
     "@expo/ui": "~58.1.0",
     "@jin/config": "workspace:*",
+    "@types/bun": "catalog:",
     "@types/react": "~19.3.0",
+    "expo-font": "~58.0.12",
+    "expo-symbols": "~58.0.5",
     "react": "19.3.0",
     "react-native": "0.88.2",
+    "react-native-reanimated": "4.7.1",
+    "react-native-safe-area-context": "~5.11.1",
+    "react-native-svg": "15.16.0",
+    "react-native-worklets": "0.13.0",
     "typescript": "^6.0.3"
   },
   "peerDependencies": {
+    "@expo-google-fonts/inter": "*",
+    "@expo-google-fonts/nunito": "*",
     "@expo/ui": "*",
+    "expo-font": "*",
+    "expo-symbols": "*",
     "react": "*",
-    "react-native": "*"
+    "react-native": "*",
+    "react-native-reanimated": "*",
+    "react-native-safe-area-context": "*",
+    "react-native-svg": "*",
+    "react-native-worklets": "*"
   }
 }

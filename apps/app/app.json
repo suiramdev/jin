@@ -31,16 +31,15 @@
       [
         "expo-build-properties",
         {
-          "ios": { "deploymentTarget": "17.0" }
+          "ios": {
+            "deploymentTarget": "17.0"
+          }
         }
       ],
       [
         "expo-splash-screen",
         {
-          "image": "./assets/images/splash-icon.png",
-          "imageWidth": 200,
-          "resizeMode": "contain",
-          "backgroundColor": "#ffffff"
+          "backgroundColor": "#E5483B"
         }
       ]
     ],

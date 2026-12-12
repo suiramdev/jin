@@ -1,6 +1,7 @@
 import { Button } from "@jin/ui/button";
+import { font } from "@jin/ui/font";
 import { TextField } from "@jin/ui/text-field";
-import { color, space, type } from "@jin/ui/tokens";
+import { color, fontSize, space } from "@jin/ui/tokens";
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
@@ -55,15 +56,23 @@ export const AuthForm = () => {
       ) : null}
       <View style={styles.actions}>
         <Button label="Sign in" onPress={signIn} />
-        <Button label="Create account" variant="text" onPress={signUp} />
+        <Button label="Create account" variant="plain" onPress={signUp} />
       </View>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  form: { gap: space.md, alignItems: "flex-start" },
-  actions: { flexDirection: "row", gap: space.sm, alignItems: "center" },
-  title: { ...type.title, color: color.text },
-  error: { ...type.caption, color: color.danger },
+  form: { gap: space[3] },
+  actions: { gap: space[2], marginTop: space[2] },
+  title: {
+    ...font.rounded("900"),
+    fontSize: fontSize.title1,
+    color: color.ink,
+  },
+  error: {
+    ...font.text("400"),
+    fontSize: fontSize.footnote,
+    color: color.accent,
+  },
 });
