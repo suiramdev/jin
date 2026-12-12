@@ -7,7 +7,7 @@
 
 ## Context
 
-ADR 0001 makes the client one Expo app for iOS and the web, with Android later. jin should feel native on the phone: system controls, sheets, lists and navigation. It also has screens no kit provides: character tiles, flashcards, sentence reconstruction by drag, the handwriting canvas, and answer feedback. shadcn/ui and Fluid Functionalism need the DOM, so they cannot be the UI (ADR 0001).
+ADR 0001 makes the client one Expo app for iOS and the web, with Android later. jin should feel native on the phone: system controls, sheets, lists and navigation. It also has screens no kit provides: character tiles, exercise cards, sentence reconstruction by drag, the handwriting canvas, and answer feedback. shadcn/ui and Fluid Functionalism need the DOM, so they cannot be the UI (ADR 0001).
 
 The options:
 
