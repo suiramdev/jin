@@ -13,6 +13,7 @@ import { z } from "zod";
 
 import { Connector } from "../src/connector";
 import { NOTES_QUERY, addNote } from "../src/notes";
+import { REVIEWS_QUERY, logReview, readPractice } from "../src/reviews";
 import { AppSchema, createSchema } from "../src/schema";
 import type { Note, Word } from "../src/schema";
 import { WORDS_QUERY, addWord, editWord } from "../src/words";
@@ -148,6 +149,8 @@ const bothEdits = (words: Word[]) =>
   words.length === 1 &&
   words[0]?.reading === "zhǎng" &&
   words[0]?.meaning === "to grow";
+
+const threeReviews = (reviews: unknown[]) => reviews.length === 3;
 
 const device = async (account: Account, name: string) => {
   const powersync = new PowerSyncDatabase({
@@ -384,6 +387,138 @@ describe("sync, end to end", () => {
     );
 
     assert.deepEqual(alias, { id: merged, survivor_id: survivor });
+  });
+
+  test("reviews logged offline on two devices merge, and both derive the same card", async () => {
+    const learner = await signUp();
+
+    const phone = await device(learner, "phone-reviews");
+
+    const laptop = await device(learner, "laptop-reviews");
+
+    const wordId = await addWord(phone.powersync, learner.id, {
+      characters: "茶",
+      reading: "chá",
+      meaning: "tea",
+      origin: "manual",
+    });
+
+    await uploaded(phone.powersync);
+
+    await wordsWhen(laptop.powersync, (words) => words.length === 1);
+
+    await Promise.all([phone.goOffline(), laptop.goOffline()]);
+
+    const now = Temporal.Now.instant();
+
+    await logReview(phone.powersync, learner.id, {
+      wordId,
+      exercise: "recognition",
+      rating: "good",
+      reviewedAt: now.subtract({ hours: 1 }),
+    });
+
+    await logReview(laptop.powersync, learner.id, {
+      wordId,
+      exercise: "translation",
+      rating: "again",
+      reviewedAt: now.subtract({ hours: 2 }),
+    });
+
+    await logReview(laptop.powersync, learner.id, {
+      wordId,
+      exercise: "tones",
+      rating: "hard",
+      reviewedAt: now.subtract({ hours: 3 }),
+    });
+
+    await Promise.all([phone.goOnline(), laptop.goOnline()]);
+
+    await Promise.all([uploaded(phone.powersync), uploaded(laptop.powersync)]);
+
+    await Promise.all([
+      rowsWhen(phone.powersync, REVIEWS_QUERY, threeReviews),
+      rowsWhen(laptop.powersync, REVIEWS_QUERY, threeReviews),
+    ]);
+
+    const at = { now, timeZone: "Asia/Taipei" };
+
+    const [onPhone, onLaptop] = await Promise.all([
+      readPractice(phone.powersync, at),
+      readPractice(laptop.powersync, at),
+    ]);
+
+    assert.equal(JSON.stringify(onPhone), JSON.stringify(onLaptop));
+
+    const [meaning, sound, writing] = onPhone.words[0]?.items ?? [];
+
+    assert.equal(meaning?.card?.reps, 2);
+
+    assert.equal(meaning?.card?.lapses, 0);
+
+    assert.equal(sound?.card?.reps, 1);
+
+    assert.equal(writing?.state, "new");
+
+    assert.equal(onPhone.words[0]?.state, "learning");
+  });
+
+  test("reviews of a word added on two devices count for the merged word", async () => {
+    const learner = await signUp();
+
+    const phone = await device(learner, "phone-merged-reviews");
+
+    const laptop = await device(learner, "laptop-merged-reviews");
+
+    await Promise.all([phone.goOffline(), laptop.goOffline()]);
+
+    const reviewOn = async (powersync: PowerSyncDatabase, hoursAgo: number) => {
+      const id = await addWord(powersync, learner.id, {
+        characters: "長",
+        reading: "cháng",
+        meaning: "long",
+        origin: "manual",
+      });
+
+      await logReview(powersync, learner.id, {
+        wordId: id,
+        exercise: "recognition",
+        rating: "good",
+        reviewedAt: Temporal.Now.instant().subtract({ hours: hoursAgo }),
+      });
+
+      return id;
+    };
+
+    const ids = [
+      await reviewOn(phone.powersync, 2),
+      await reviewOn(laptop.powersync, 1),
+    ];
+
+    const [survivor] = ids.toSorted();
+
+    await Promise.all([phone.goOnline(), laptop.goOnline()]);
+
+    await Promise.all([uploaded(phone.powersync), uploaded(laptop.powersync)]);
+
+    const merged = (reviews: { word_id: string }[]) =>
+      reviews.length === 2 &&
+      reviews.every((review) => review.word_id === survivor);
+
+    await Promise.all([
+      rowsWhen(phone.powersync, REVIEWS_QUERY, merged),
+      rowsWhen(laptop.powersync, REVIEWS_QUERY, merged),
+      wordsWhen(phone.powersync, (words) => words.length === 1),
+    ]);
+
+    const practice = await readPractice(phone.powersync, {
+      now: Temporal.Now.instant(),
+      timeZone: "UTC",
+    });
+
+    assert.equal(practice.words[0]?.wordId, survivor);
+
+    assert.equal(practice.words[0]?.items[0]?.card?.reps, 2);
   });
 
   test("the local-only variant keeps words on the device and queues nothing", async () => {

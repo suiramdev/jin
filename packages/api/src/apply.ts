@@ -1,7 +1,7 @@
 import type { WritableTableName } from "@jin/sync";
 import { latestHlc, nextHlc } from "@jin/sync/hlc";
 import { identityOf } from "@jin/sync/identity";
-import { mergeFields, stamp } from "@jin/sync/merge";
+import { isAppendOnly, mergeFields, stamp } from "@jin/sync/merge";
 import type { Versions } from "@jin/sync/merge";
 import type { Fields } from "@jin/sync/types";
 
@@ -47,6 +47,11 @@ export interface Rows {
     versions: Versions
   ) => Promise<void>;
   tombstone: (table: WritableTableName, id: string) => Promise<void>;
+  /** Inserts a row of an append-only table unless its id exists, and says whether it did. */
+  append: (
+    table: WritableTableName,
+    row: { id: string; userId: string; columns: Fields }
+  ) => Promise<boolean>;
   /** Points `from` at `survivor`, and every alias that pointed at `from` too. */
   alias: (userId: string, from: string, survivor: string) => Promise<void>;
 }
@@ -96,6 +101,8 @@ const mergeDuplicate = async (
 /**
  * Applies one write under the merge rules of ADR 0003, and says whether it changed anything.
  *
+ * - A row of an append-only table, such as a review, is inserted once: a second put with its id,
+ *   from this learner or another, changes nothing.
  * - An id the server merged into another row is resolved through its alias first.
  * - Deletes are soft and win: a write to a deleted row, or to another learner's, is dropped.
  * - A write with no HLC (queued by an app older than schema version 2, or stamped too far ahead of
@@ -125,6 +132,13 @@ export const applyWrite = async (
     write: Write;
   }
 ) => {
+  if (isAppendOnly(table)) {
+    return (
+      write.write === "put" &&
+      rows.append(table, { id, userId, columns: write.fields })
+    );
+  }
+
   const target = (await rows.survivorOf(userId, id)) ?? id;
 
   const existing = await rows.load(table, target);

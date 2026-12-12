@@ -134,6 +134,37 @@ describe("planning an op", () => {
     );
   });
 
+  test("a review must name a known skill, rating and exercise", () => {
+    const answer = {
+      word_id: id,
+      skill: "meaning",
+      rating: "good",
+      exercise: "recognition",
+      reviewed_at: "2026-12-12T10:00:00.000Z",
+    };
+
+    expect(
+      planOp({ op: "PUT", table: "reviews", id, data: answer }).outcome
+    ).toBe("apply");
+
+    for (const wrong of [
+      { skill: "grammar" },
+      { rating: "perfect" },
+      { exercise: "flashcards" },
+      { word_id: "not-a-word" },
+      { skill: "writing" },
+    ]) {
+      expect(
+        planOp({
+          op: "PUT",
+          table: "reviews",
+          id,
+          data: { ...answer, ...wrong },
+        }).outcome
+      ).toBe("reject");
+    }
+  });
+
   test("clients cannot write aliases", () => {
     expect(planOp({ op: "DELETE", table: "aliases", id }).outcome).toBe(
       "reject"

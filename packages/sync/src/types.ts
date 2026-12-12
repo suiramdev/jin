@@ -12,6 +12,11 @@ export interface SyncedField {
 export interface SyncedTable {
   readonly name: string;
   readonly fields: readonly SyncedField[];
+  /**
+   * Rows are only ever inserted (ADR 0003): the table has no `versions` or tombstone, a second write
+   * to the same id changes nothing, and devices merge by union.
+   */
+  readonly appendOnly?: boolean;
 }
 
 /** A column value as PowerSync carries it: text, a number, or null. */

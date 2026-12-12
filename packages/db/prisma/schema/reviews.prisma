@@ -1,0 +1,14 @@
+/// The review log: one row per answer, only ever inserted. Its fields mirror `reviews` in packages/sync.
+model Review {
+  id         String   @id @db.Uuid
+  userId     String   @map("user_id")
+  wordId     String   @map("word_id") @db.Uuid
+  skill      String
+  rating     String
+  exercise   String
+  reviewedAt DateTime @map("reviewed_at") @db.Timestamptz
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("reviews")
+}

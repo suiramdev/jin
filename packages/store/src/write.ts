@@ -2,7 +2,7 @@ import { clientWritable } from "@jin/sync";
 import type { WritableTableName } from "@jin/sync";
 import { latestHlc, nextHlc } from "@jin/sync/hlc";
 import { identityOf } from "@jin/sync/identity";
-import { stamp } from "@jin/sync/merge";
+import { isAppendOnly, stamp } from "@jin/sync/merge";
 import type { Versions } from "@jin/sync/merge";
 import type { FieldValue, Fields } from "@jin/sync/types";
 import type { AbstractPowerSyncDatabase } from "@powersync/common";
@@ -42,21 +42,26 @@ const columnsOf = (
 
   return [
     ...definedOf(fields),
-    ["versions", JSON.stringify(versions)] as const,
+    ...(isAppendOnly(table)
+      ? []
+      : [["versions", JSON.stringify(versions)] as const]),
     ...(tracked ? [["_metadata", JSON.stringify({ hlc })] as const] : []),
   ];
 };
 
 const now = () => Temporal.Now.instant().epochMilliseconds;
 
-/** The current time as ISO text with milliseconds, a fixed width, so text order is time order. */
-export const isoNow = () =>
-  Temporal.Now.instant().toString({ fractionalSecondDigits: 3 });
+/** An instant as ISO text with milliseconds, a fixed width, so text order is time order. */
+export const isoOf = (instant: Temporal.Instant) =>
+  instant.toString({ fractionalSecondDigits: 3 });
+
+/** The current time as `isoOf` text. */
+export const isoNow = () => isoOf(Temporal.Now.instant());
 
 /**
- * Inserts a row, stamping its client-writable fields with a new HLC: in `versions`, and in the
- * write's metadata, which the upload sends. Derived columns, such as a word's `natural_key`, are
- * filled in.
+ * Inserts a row, stamping its client-writable fields with a new HLC: in `versions` (except in an
+ * append-only table, which has none), and in the write's metadata, which the upload sends. Derived
+ * columns, such as a word's `natural_key`, are filled in.
  */
 export const insertRow = async (
   db: AbstractPowerSyncDatabase,

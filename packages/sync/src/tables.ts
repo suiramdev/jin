@@ -84,3 +84,22 @@ export const aliases = {
   name: "aliases",
   fields: [owner, { name: "survivor_id", type: "uuid", nullable: false }],
 } as const satisfies SyncedTable;
+
+/**
+ * The review log: one row per answer, for one (word, skill) item. Rows are only ever inserted, so
+ * reviews from several devices merge by union (ADR 0003); FSRS cards are replayed from them
+ * (@jin/core/fsrs). `word_id` may name a word the server later merged: reads resolve it through
+ * `aliases`. Deleting a word keeps its reviews.
+ */
+export const reviews = {
+  name: "reviews",
+  appendOnly: true,
+  fields: [
+    owner,
+    { name: "word_id", type: "uuid", nullable: false },
+    { name: "skill", type: "text", nullable: false },
+    { name: "rating", type: "text", nullable: false },
+    { name: "exercise", type: "text", nullable: false },
+    { name: "reviewed_at", type: "timestamp", nullable: false },
+  ],
+} as const satisfies SyncedTable;

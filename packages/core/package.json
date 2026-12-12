@@ -3,14 +3,22 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./fsrs": "./src/fsrs.ts",
     "./imports": "./src/imports.ts",
     "./pinyin": "./src/pinyin.ts",
+    "./practice": "./src/practice.ts",
     "./settings": "./src/settings.ts",
+    "./skill": "./src/skill.ts",
     "./word": "./src/word.ts"
   },
   "scripts": {
     "test": "bun test",
     "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "temporal-polyfill": "^1.0.9",
+    "ts-fsrs": "6.0.1",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@jin/config": "workspace:*",

@@ -43,7 +43,7 @@ Development values live in `apps/server/.env.development` and `apps/app/.env.dev
 
 ## The database
 
-The Postgres schema is Prisma's, in `packages/db/prisma/schema/`: `auth.prisma` for better-auth, one file per synced table (`words.prisma`, `imports.prisma`, `settings.prisma`, `aliases.prisma`, and `notes.prisma` for the scaffold's sample). The generated client goes to `packages/db/prisma/generated` (not committed); `bun install` generates it.
+The Postgres schema is Prisma's, in `packages/db/prisma/schema/`: `auth.prisma` for better-auth, one file per synced table (`words.prisma`, `imports.prisma`, `settings.prisma`, `aliases.prisma`, `reviews.prisma`, and `notes.prisma` for the scaffold's sample). The generated client goes to `packages/db/prisma/generated` (not committed); `bun install` generates it.
 
 ```bash
 cd packages/db
@@ -114,13 +114,14 @@ What this means in practice:
 
 ## How sync is wired
 
-The synced tables are `words` (the vocabulary bank), `imports` (import history), `settings` (one row per learner), `aliases` (written by the server) and the scaffold's sample `notes`. Their fields are defined once, in `packages/sync` (`@jin/sync/tables`). The client schema (`packages/store`) is generated from that list, along with a local-only variant for the all-in-one mode (#3). Tests check the Prisma schema (`packages/db`), the sync streams (`docker/powersync/sync-config.yaml`) and the `powersync` publication against it.
+The synced tables are `words` (the vocabulary bank), `imports` (import history), `settings` (one row per learner), `aliases` (written by the server), `reviews` (the review log) and the scaffold's sample `notes`. Their fields are defined once, in `packages/sync` (`@jin/sync/tables`). The client schema (`packages/store`) is generated from that list, along with a local-only variant for the all-in-one mode (#3). Tests check the Prisma schema (`packages/db`), the sync streams (`docker/powersync/sync-config.yaml`) and the `powersync` publication against it.
 
 - Writes go to the device's SQLite through PowerSync, with the helpers in `@jin/store/write` (or `@jin/store/words`). Offline, they wait in its upload queue.
 - Each write carries a hybrid logical clock (`@jin/sync/hlc`) in PowerSync's `_metadata`. The helper picks an HLC later than every version the row holds, so a device whose clock runs behind still writes after what it has seen. The row's `versions` column holds the HLC of the last write to each field.
 - The queue uploads to `sync.upload` (oRPC), which applies a batch in one transaction under a per-user advisory lock. `packages/api/src/apply.ts` holds the merge rules of ADR 0003, and `@jin/sync/identity` says which rows are one record:
   - Last writer wins per field, by HLC: edits to different fields on two devices both survive. Replaying a write changes nothing.
   - Deletes are soft and win: a later write to a deleted row is dropped.
+  - `reviews` is append-only (`isAppendOnly` in `@jin/sync/merge`): a review is inserted once and never changed or deleted, so reviews from several devices merge by union. It has no `versions` or tombstone. A patch or delete is rejected, and a second put with the same id changes nothing.
   - Two live words with the same `natural_key` (characters and reading, normalised by `wordKey` in `@jin/core/word`, so `cháng` and `chang2` match) are one word. The lower UUIDv7 survives with both rows' fields merged by HLC; the other becomes a tombstone and an `aliases` row. Writes to a merged id reach the survivor. A learner's second `settings` row merges the same way.
   - Writes queued before schema version 2 carry no HLC, and an HLC more than 5 minutes ahead of the server's clock is not trusted: the server stamps those writes after every version the row holds.
 - `applied` counts the writes that changed a row.
@@ -128,7 +129,11 @@ The synced tables are `words` (the vocabulary bank), `imports` (import history),
 - The app waits up to 15 s for the account's database to open. If the open fails, PowerSync logs an error or it times out (private browsing, a full disk), it shows Try again and Sign out. A database that opens later still lets the learner in. PowerSync cannot close a database before it opens, so on the web `openDatabase` creates the database worker itself: Try again, or signing out, terminates a hung open's worker before a new one starts.
 - PowerSync replicates Postgres and streams each learner's rows back down. It checks a short-lived JWT that better-auth's `jwt` plugin issues, against `/api/auth/jwks`.
 
-To add a synced table: add it to `packages/sync` (with its `versions` column), add its model to `packages/db/prisma/schema`, write the migration, add it to the sync config and to the publication (`ALTER PUBLICATION powersync ADD TABLE`, in a migration), and add its validators to `packages/api/src/upload.ts`. If two of its rows can be the same record, give it an identity in `@jin/sync/identity`. The tests fail until they agree.
+To add a synced table: add it to `packages/sync` (with its `versions` column, or `appendOnly: true` for a log such as `reviews`), add its model to `packages/db/prisma/schema`, write the migration, add it to the sync config and to the publication (`ALTER PUBLICATION powersync ADD TABLE`, in a migration), and add its validators to `packages/api/src/upload.ts`. If two of its rows can be the same record, give it an identity in `@jin/sync/identity`. The tests fail until they agree.
+
+## Spaced repetition
+
+Each word has three skills, meaning, sound and writing, and each (word, skill) item has its own FSRS card (ts-fsrs, FSRS-7, default parameters, no fuzz). Cards are not stored: `@jin/core/fsrs` replays an item's reviews in time order, ties broken by id, so every device holding the same log derives the same card. `@jin/core/practice` derives the rest at a given time: word and skill states (new, learning, known when stable for 21 days or more), due items with the most overdue first, rusty words, recall probability, and today's totals in the learner's time zone. `@jin/store/reviews` logs answers (`logReview`) and reads all of it (`readPractice`), resolving merged word ids through `aliases`.
 
 ## Reference data
 
