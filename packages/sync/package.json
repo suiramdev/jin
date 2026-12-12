@@ -5,6 +5,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./hlc": "./src/hlc.ts",
+    "./identity": "./src/identity.ts",
     "./merge": "./src/merge.ts",
     "./tables": "./src/tables.ts",
     "./types": "./src/types.ts"
@@ -12,6 +13,9 @@
   "scripts": {
     "test": "bun test",
     "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@jin/core": "workspace:*"
   },
   "devDependencies": {
     "@jin/config": "workspace:*",

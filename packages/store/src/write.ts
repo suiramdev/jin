@@ -1,7 +1,7 @@
-import { wordKey } from "@jin/core/word";
 import { clientWritable } from "@jin/sync";
 import type { WritableTableName } from "@jin/sync";
 import { latestHlc, nextHlc } from "@jin/sync/hlc";
+import { identityOf } from "@jin/sync/identity";
 import { stamp } from "@jin/sync/merge";
 import type { Versions } from "@jin/sync/merge";
 import type { FieldValue, Fields } from "@jin/sync/types";
@@ -11,17 +11,6 @@ import { uuidv7 } from "uuidv7";
 import { z } from "zod";
 
 const node = uuidv7().replaceAll("-", "").slice(-12);
-
-const derivedFor: Partial<
-  Record<WritableTableName, (row: Fields) => Record<string, string>>
-> = {
-  words: (row) => ({
-    natural_key: wordKey({
-      characters: String(row.characters ?? ""),
-      reading: String(row.reading ?? ""),
-    }),
-  }),
-};
 
 const storedVersions = z.record(z.string(), z.string()).catch({});
 
@@ -60,6 +49,10 @@ const columnsOf = (
 
 const now = () => Temporal.Now.instant().epochMilliseconds;
 
+/** The current time as ISO text with milliseconds, a fixed width, so text order is time order. */
+export const isoNow = () =>
+  Temporal.Now.instant().toString({ fractionalSecondDigits: 3 });
+
 /**
  * Inserts a row, stamping its client-writable fields with a new HLC: in `versions`, and in the
  * write's metadata, which the upload sends. Derived columns, such as a word's `natural_key`, are
@@ -72,7 +65,7 @@ export const insertRow = async (
   fields: Fields
 ) => {
   const hlc = nextHlc({ now: now(), node, after: undefined });
-  const row = { ...fields, ...derivedFor[table]?.(fields) };
+  const row = { ...fields, ...identityOf[table]?.(fields) };
 
   const columns = columnsOf(db, table, row, {
     versions: stamp(writableOf(table, fields), hlc),
@@ -116,7 +109,7 @@ export const updateRow = (
 
     const row = {
       ...changes,
-      ...derivedFor[table]?.({ ...current, ...changes }),
+      ...identityOf[table]?.({ ...current, ...changes }),
     };
 
     const columns = columnsOf(db, table, row, {

@@ -194,6 +194,9 @@
     },
     "packages/sync": {
       "name": "@jin/sync",
+      "dependencies": {
+        "@jin/core": "workspace:*",
+      },
       "devDependencies": {
         "@jin/config": "workspace:*",
         "@types/bun": "catalog:",

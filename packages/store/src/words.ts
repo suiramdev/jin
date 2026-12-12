@@ -1,9 +1,8 @@
 import type { WordOrigin } from "@jin/core/word";
 import type { AbstractPowerSyncDatabase } from "@powersync/common";
-import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
 
-import { insertRow, updateRow } from "./write";
+import { insertRow, isoNow, updateRow } from "./write";
 
 /** The vocabulary bank, newest first. Timestamps have a fixed width, so text order is time order. */
 export const WORDS_QUERY = "SELECT * FROM words ORDER BY created_at DESC";
@@ -17,9 +16,6 @@ export interface NewWord {
   importId?: string | null;
 }
 
-const timestamp = () =>
-  Temporal.Now.instant().toString({ fractionalSecondDigits: 3 });
-
 /** Adds a word to the bank. Writes go through PowerSync, so they queue for upload while offline. */
 export const addWord = async (
   db: AbstractPowerSyncDatabase,
@@ -27,7 +23,7 @@ export const addWord = async (
   word: NewWord
 ) => {
   const id = uuidv7();
-  const createdAt = timestamp();
+  const createdAt = isoNow();
 
   await insertRow(db, "words", id, {
     user_id: userId,
@@ -48,7 +44,7 @@ export const editWord = (
   db: AbstractPowerSyncDatabase,
   id: string,
   changes: Partial<Pick<NewWord, "characters" | "reading" | "meaning">>
-) => updateRow(db, "words", id, { ...changes, updated_at: timestamp() });
+) => updateRow(db, "words", id, { ...changes, updated_at: isoNow() });
 
 /** Deletes a word. The server keeps a tombstone, so a late edit from another device cannot revive it. */
 export const deleteWord = async (db: AbstractPowerSyncDatabase, id: string) => {

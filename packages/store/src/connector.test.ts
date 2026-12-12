@@ -56,7 +56,6 @@ describe("uploadQueued", () => {
           table: "notes",
           id: "0190-a",
           data: { body: "hi" },
-          hlc: undefined,
         },
       ],
     });

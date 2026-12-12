@@ -1,5 +1,5 @@
-import { wordKey } from "@jin/core/word";
 import type { WritableTableName } from "@jin/sync";
+import { identityOf } from "@jin/sync/identity";
 import { mergeFields, stamp } from "@jin/sync/merge";
 import type { Versions } from "@jin/sync/merge";
 import type { Fields } from "@jin/sync/types";
@@ -55,27 +55,15 @@ export type Write =
   | { write: "delete" }
   | { write: "put" | "patch"; fields: Fields };
 
-const identity: Partial<
-  Record<WritableTableName, (fields: Fields) => Record<string, string>>
-> = {
-  words: (fields) => ({
-    natural_key: wordKey({
-      characters: String(fields.characters ?? ""),
-      reading: String(fields.reading ?? ""),
-    }),
-  }),
-  settings: () => ({}),
-};
-
 const derivedColumns = (table: WritableTableName, fields: Fields) =>
-  identity[table]?.(fields) ?? {};
+  identityOf[table]?.(fields) ?? {};
 
 const mergeDuplicate = async (
   rows: Rows,
   table: WritableTableName,
   row: StoredRow
 ) => {
-  const match = identity[table]?.(row.fields);
+  const match = identityOf[table]?.(row.fields);
 
   if (!match) {
     return;
@@ -112,10 +100,9 @@ const mergeDuplicate = async (
  * - A put inserts a new row. A put or patch on an existing row keeps, field by field, the value
  *   with the later HLC, so edits to different fields on two devices both survive.
  * - When a write leaves two live rows that are one record, the one with the lower UUIDv7 survives
- *   with both rows' fields merged by HLC, and the other becomes a tombstone and an alias. Two words
- *   are one when their characters and reading normalise alike (`wordKey`); a learner has one
- *   settings row; other tables never merge. Every device sees the same outcome, because the server
- *   decides alone.
+ *   with both rows' fields merged by HLC, and the other becomes a tombstone and an alias
+ *   (`identityOf` says which rows are one record). Every device sees the same outcome, because the
+ *   server decides alone.
  */
 export const applyWrite = async (
   rows: Rows,
@@ -193,7 +180,12 @@ export const applyWrite = async (
     versions
   );
 
-  await mergeDuplicate(rows, table, { ...existing, fields, versions });
+  if (
+    JSON.stringify(derivedColumns(table, fields)) !==
+    JSON.stringify(derivedColumns(table, existing.fields))
+  ) {
+    await mergeDuplicate(rows, table, { ...existing, fields, versions });
+  }
 
   return true;
 };

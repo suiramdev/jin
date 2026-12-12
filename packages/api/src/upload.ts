@@ -87,6 +87,20 @@ const fieldsFor = {
 const isWritable = (table: string): table is WritableTableName =>
   Object.hasOwn(fieldsFor, table);
 
+const putSchemas = {
+  notes: z.object(fieldsFor.notes),
+  words: z.object(fieldsFor.words),
+  imports: z.object(fieldsFor.imports),
+  settings: z.object(fieldsFor.settings),
+};
+
+const patchSchemas = {
+  notes: putSchemas.notes.partial(),
+  words: putSchemas.words.partial(),
+  imports: putSchemas.imports.partial(),
+  settings: putSchemas.settings.partial(),
+};
+
 interface Rejection {
   id: string;
   reason: string;
@@ -115,11 +129,9 @@ export const planOp = (op: UploadOp) => {
     return { outcome: "apply", table, write: { write: "delete" } } as const;
   }
 
-  const put = z.object(fieldsFor[table]);
-
-  const parsed = (op.op === "PUT" ? put : put.partial()).safeParse(
-    op.data ?? {}
-  );
+  const parsed = (
+    op.op === "PUT" ? putSchemas[table] : patchSchemas[table]
+  ).safeParse(op.data ?? {});
 
   if (!parsed.success) {
     return {

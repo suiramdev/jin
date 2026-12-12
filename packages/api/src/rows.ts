@@ -26,16 +26,22 @@ const fieldValue = z.union([z.string(), z.number(), z.null()]);
 
 const identifier = (name: string) => raw(`"${name}"`);
 
-const castOf = (table: WritableTableName, column: string) => {
-  const field = syncedTables
-    .find((candidate) => candidate.name === table)
-    ?.fields.find((candidate) => candidate.name === column);
+const casts = new Map<string, string>(
+  syncedTables.flatMap((table) =>
+    table.fields.map(
+      (field) => [`${table.name}.${field.name}`, castFor[field.type]] as const
+    )
+  )
+);
 
-  if (!field) {
+const castOf = (table: WritableTableName, column: string) => {
+  const cast = casts.get(`${table}.${column}`);
+
+  if (!cast) {
     throw new Error(`${table}.${column} is not a synced column`);
   }
 
-  return raw(castFor[field.type]);
+  return raw(cast);
 };
 
 const valueOf = (
