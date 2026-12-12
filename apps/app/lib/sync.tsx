@@ -21,12 +21,12 @@ type Settled = { accountId: string; generation: number } & Outcome;
 const settle =
   (accountId: string, generation: number, outcome: Outcome | null) =>
   (settled: Settled | null) => {
-    const final =
+    const unchanged =
       settled?.accountId === accountId &&
       settled.generation === generation &&
-      settled.status !== "stalled";
+      (settled.status !== "stalled" || outcome?.status === "stalled");
 
-    if (final) {
+    if (unchanged) {
       return settled;
     }
 

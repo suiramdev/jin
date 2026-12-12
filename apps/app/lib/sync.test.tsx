@@ -209,6 +209,8 @@ describe("SyncProvider", () => {
       ([, ms]) => ms === OPEN_TIMEOUT_MS
     );
 
+    expect(openTimer).not.toBe(-1);
+
     await act(() => root.render(<p>Signed out</p>));
 
     expect(cleared).toHaveBeenCalledWith(
