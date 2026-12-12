@@ -14,6 +14,7 @@ import { Splash } from "@/components/splash";
 import { UpdatePrompt } from "@/components/update-prompt";
 import { AccountProvider, useAccount } from "@/lib/account";
 import { SyncProvider } from "@/lib/sync";
+import { openSyncedDatabase } from "@/lib/synced-database";
 
 const Tabs = () => (
   <NativeTabs tintColor={color.accent}>
@@ -56,6 +57,7 @@ const App = () => {
   return (
     <SyncProvider
       accountId={account.id}
+      open={openSyncedDatabase}
       opening={<Loading />}
       failed={DatabaseOpenFailed}
     >
