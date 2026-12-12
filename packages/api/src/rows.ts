@@ -144,6 +144,21 @@ export const postgresRows = (tx: Transaction) => {
       await tx.$executeRaw`UPDATE ${identifier(table)} SET deleted_at = now() WHERE id = ${id}::uuid AND deleted_at IS NULL`;
     },
 
+    append: async (table, { id, userId, columns }) => {
+      const entries = Object.entries(columns);
+
+      const inserted =
+        await tx.$executeRaw`INSERT INTO ${identifier(table)} (${join([
+          raw("id, user_id"),
+          ...entries.map(([column]) => identifier(column)),
+        ])}) VALUES (${join([
+          sql`${id}::uuid, ${userId}`,
+          ...entries.map(([column, value]) => valueOf(table, column, value)),
+        ])}) ON CONFLICT (id) DO NOTHING`;
+
+      return inserted > 0;
+    },
+
     alias: async (userId, from, survivor) => {
       await tx.$executeRaw`INSERT INTO aliases (id, user_id, survivor_id) VALUES (${from}::uuid, ${userId}, ${survivor}::uuid) ON CONFLICT (id) DO UPDATE SET survivor_id = excluded.survivor_id`;
 

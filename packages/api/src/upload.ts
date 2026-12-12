@@ -1,3 +1,4 @@
+import { RATINGS } from "@jin/core/fsrs";
 import { IMPORT_KINDS } from "@jin/core/imports";
 import {
   DAILY_GOAL_RANGE,
@@ -5,11 +6,13 @@ import {
   ROMANIZATIONS,
   SCRIPTS,
 } from "@jin/core/settings";
+import { EXERCISES, SKILLS, SKILL_OF_EXERCISE } from "@jin/core/skill";
 import { WORD_ORIGINS } from "@jin/core/word";
 import type { Database } from "@jin/db";
 import { SCHEMA_VERSION } from "@jin/sync";
 import type { WritableTableName, clientWritable } from "@jin/sync";
 import { wallOf } from "@jin/sync/hlc";
+import { isAppendOnly } from "@jin/sync/merge";
 import type { Fields } from "@jin/sync/types";
 import { Temporal } from "temporal-polyfill";
 import { z } from "zod";
@@ -78,6 +81,13 @@ const fieldsFor = {
       .refine(isTimeZone, "Unknown time zone")
       .nullish(),
   },
+  reviews: {
+    word_id: z.uuid(),
+    skill: z.enum(SKILLS),
+    rating: z.enum(RATINGS),
+    exercise: z.enum(EXERCISES),
+    reviewed_at: timestamp,
+  },
 } satisfies {
   [Table in WritableTableName]: Record<
     (typeof clientWritable)[Table][number],
@@ -93,6 +103,12 @@ const putSchemas = {
   words: z.object(fieldsFor.words),
   imports: z.object(fieldsFor.imports),
   settings: z.object(fieldsFor.settings),
+  reviews: z
+    .object(fieldsFor.reviews)
+    .refine(
+      (review) => SKILL_OF_EXERCISE[review.exercise] === review.skill,
+      "The skill is not the one the exercise trains"
+    ),
 };
 
 const patchSchemas = {
@@ -100,6 +116,7 @@ const patchSchemas = {
   words: putSchemas.words.partial(),
   imports: putSchemas.imports.partial(),
   settings: putSchemas.settings.partial(),
+  reviews: z.object(fieldsFor.reviews).partial(),
 };
 
 interface Rejection {
@@ -113,8 +130,8 @@ export const isSupportedSchemaVersion = (version: number) =>
 
 /**
  * Validates one op against its table's client-writable fields; other fields are dropped. An op that
- * fails validation, or targets a table clients cannot write, is rejected. A patch with no
- * client-writable field is skipped: it writes nothing.
+ * fails validation, targets a table clients cannot write, or patches or deletes an append-only row,
+ * is rejected. A patch with no client-writable field is skipped: it writes nothing.
  */
 export const planOp = (op: UploadOp) => {
   const { table } = op;
@@ -123,6 +140,13 @@ export const planOp = (op: UploadOp) => {
     return {
       outcome: "reject",
       reason: `${table} is written by the server only`,
+    } as const;
+  }
+
+  if (op.op !== "PUT" && isAppendOnly(table)) {
+    return {
+      outcome: "reject",
+      reason: `${table} rows are only ever inserted`,
     } as const;
   }
 
@@ -165,10 +189,35 @@ const trustedHlc = (hlc: string | undefined, now: number) =>
     ? hlc
     : undefined;
 
+const notAhead = (write: Write, now: number) => {
+  const reviewedAt = z
+    .object({ reviewed_at: timestamp })
+    .safeParse(write.write === "delete" ? {} : write.fields);
+
+  if (
+    write.write === "delete" ||
+    !reviewedAt.success ||
+    Temporal.Instant.from(reviewedAt.data.reviewed_at).epochMilliseconds <=
+      now + MAX_CLOCK_DRIFT_MS
+  ) {
+    return write;
+  }
+
+  return {
+    ...write,
+    fields: {
+      ...write.fields,
+      reviewed_at: Temporal.Instant.fromEpochMilliseconds(now).toString(),
+    },
+  };
+};
+
 /**
  * Applies the ops in order and counts those that changed a row. An op with no HLC, or one too far
  * ahead of the server's clock, is stamped by the server instead (`applyWrite`), so one device with
- * a wrong clock cannot win every later edit.
+ * a wrong clock cannot win every later edit. For the same reason, a review timed too far ahead of
+ * the server's clock is logged at the server's time: the review log is append-only, so a review
+ * dated years ahead could never be corrected.
  */
 export const applyOps = async (
   rows: Rows,
@@ -203,7 +252,7 @@ export const applyOps = async (
       id: op.id.toLowerCase(),
       hlc: trustedHlc(op.hlc, now),
       now,
-      write: plan.write,
+      write: notAhead(plan.write, now),
     });
 
     return applyFrom(index + 1, {

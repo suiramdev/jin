@@ -13,6 +13,7 @@ model User {
   imports       Import[]
   settings      Setting[]
   aliases       Alias[]
+  reviews       Review[]
 
   @@unique([email])
   @@map("user")

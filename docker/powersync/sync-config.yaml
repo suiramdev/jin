@@ -18,3 +18,6 @@ streams:
   aliases:
     auto_subscribe: true
     query: SELECT id, user_id, survivor_id FROM aliases WHERE user_id = auth.user_id()
+  reviews:
+    auto_subscribe: true
+    query: SELECT id, user_id, word_id, skill, rating, exercise, reviewed_at FROM reviews WHERE user_id = auth.user_id()

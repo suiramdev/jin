@@ -1,4 +1,6 @@
-import type { Fields } from "./types";
+import { syncedTables } from ".";
+import type { WritableTableName } from ".";
+import type { Fields, SyncedTable } from "./types";
 
 /** The HLC of the last write to each field of a row. */
 export type Versions = Readonly<Record<string, string>>;
@@ -31,3 +33,12 @@ export const mergeFields = (
     versions: { ...current, ...Object.fromEntries(winners) },
   };
 };
+
+const tables: readonly SyncedTable[] = syncedTables;
+
+const appendOnly = new Set(
+  tables.flatMap((table) => (table.appendOnly ? [table.name] : []))
+);
+
+/** Whether a table's rows are only ever inserted (`appendOnly` in its definition). */
+export const isAppendOnly = (table: WritableTableName) => appendOnly.has(table);

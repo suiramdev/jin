@@ -5,6 +5,8 @@ import type { WritableTableName } from "@jin/sync";
 import { nextHlc } from "@jin/sync/hlc";
 import type { Versions } from "@jin/sync/merge";
 import type { Fields } from "@jin/sync/types";
+import { Temporal } from "temporal-polyfill";
+import { z } from "zod";
 
 import { applyWrite } from "./apply";
 import type { Rows, Write } from "./apply";
@@ -90,6 +92,20 @@ const memoryRows = () => {
       }
 
       return Promise.resolve();
+    },
+    append: (table, { id, userId, columns }) => {
+      const appended = !tableOf(table).has(id);
+
+      if (appended) {
+        tableOf(table).set(id, {
+          userId,
+          deleted: false,
+          columns,
+          versions: {},
+        });
+      }
+
+      return Promise.resolve(appended);
     },
     alias: (userId, from, survivor) => {
       aliases.set(from, { userId, survivor });
@@ -435,5 +451,82 @@ describe("applyWrite", () => {
     ]);
 
     expect(store.live("words")).toMatchObject([{ id: first }]);
+  });
+
+  test("a review is inserted once, and never changed, deleted or taken over", async () => {
+    const store = memoryRows();
+
+    const answer = {
+      word_id: first,
+      skill: "meaning",
+      rating: "good",
+      exercise: "recognition",
+      reviewed_at: "2026-12-12T10:00:00.000Z",
+    };
+
+    const outcome = await applyOps(store.rows, learner, [
+      { op: "PUT", table: "reviews", id: third, data: answer },
+      { op: "PUT", table: "reviews", id: third, data: answer },
+      {
+        op: "PUT",
+        table: "reviews",
+        id: third,
+        data: { ...answer, rating: "again" },
+      },
+      { op: "PATCH", table: "reviews", id: third, data: { rating: "easy" } },
+      { op: "DELETE", table: "reviews", id: third },
+    ]);
+
+    expect(
+      await applyOps(store.rows, "stranger", [
+        { op: "PUT", table: "reviews", id: third, data: answer },
+      ])
+    ).toEqual({ applied: 0, rejected: [] });
+
+    expect(outcome.applied).toBe(1);
+
+    expect(outcome.rejected.map((rejection) => rejection.id)).toEqual([
+      third,
+      third,
+    ]);
+
+    expect(store.live("reviews")).toEqual([{ id: third, ...answer }]);
+  });
+
+  test("a review timed far ahead of the server's clock is logged at the server's time", async () => {
+    const store = memoryRows();
+
+    const before = Temporal.Instant.fromEpochMilliseconds(
+      Temporal.Now.instant().epochMilliseconds
+    );
+
+    await applyOps(store.rows, learner, [
+      {
+        op: "PUT",
+        table: "reviews",
+        id: third,
+        data: {
+          word_id: first,
+          skill: "sound",
+          rating: "good",
+          exercise: "tones",
+          reviewed_at: "2099-01-01T00:00:00.000Z",
+        },
+      },
+    ]);
+
+    const [review] = z
+      .array(z.object({ reviewed_at: z.string() }))
+      .parse(store.live("reviews"));
+
+    const loggedAt = Temporal.Instant.from(review?.reviewed_at ?? "");
+
+    expect(Temporal.Instant.compare(loggedAt, before)).toBeGreaterThanOrEqual(
+      0
+    );
+
+    expect(
+      Temporal.Instant.compare(loggedAt, Temporal.Now.instant())
+    ).toBeLessThanOrEqual(0);
   });
 });

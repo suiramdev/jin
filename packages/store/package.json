@@ -15,6 +15,7 @@
       "default": "./src/reference/index.ts"
     },
     "./reference/search": "./src/reference/search.ts",
+    "./reviews": "./src/reviews.ts",
     "./words": "./src/words.ts",
     "./write": "./src/write.ts"
   },

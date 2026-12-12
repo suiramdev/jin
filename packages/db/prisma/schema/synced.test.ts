@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { syncedTables } from "@jin/sync";
 
 const schemaFor = {
+  reviews: "reviews.prisma",
   notes: "notes.prisma",
   words: "words.prisma",
   imports: "imports.prisma",

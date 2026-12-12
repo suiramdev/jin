@@ -1,11 +1,11 @@
-import { aliases, imports, notes, settings, words } from "./tables";
+import { aliases, imports, notes, reviews, settings, words } from "./tables";
 import type { SyncedTable } from "./types";
 
 /**
  * Bumped whenever a synced field changes. The server accepts N and N-1 (ADR 0003). Version 2 added
- * words, imports, settings, aliases and the per-field `versions`.
+ * words, imports, settings, aliases and the per-field `versions`; version 3 added reviews.
  */
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 /**
  * The synced tables, defined once. The client schema (packages/store) is generated from this list,
@@ -17,6 +17,7 @@ export const syncedTables = [
   imports,
   settings,
   aliases,
+  reviews,
 ] as const satisfies readonly SyncedTable[];
 
 export type SyncedTableName = (typeof syncedTables)[number]["name"];
@@ -47,6 +48,7 @@ export const clientWritable = {
     "time_zone",
   ],
   aliases: [],
+  reviews: ["word_id", "skill", "rating", "exercise", "reviewed_at"],
 } as const satisfies Record<SyncedTableName, readonly string[]>;
 
 /**
@@ -60,6 +62,7 @@ export const serverOwned = {
   imports: ["user_id", "deleted_at", "versions"],
   settings: ["user_id", "deleted_at", "versions"],
   aliases: ["user_id", "survivor_id"],
+  reviews: ["user_id"],
 } as const satisfies Record<SyncedTableName, readonly string[]>;
 
 /** The tables a client writes to. */

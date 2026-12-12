@@ -1,4 +1,11 @@
-import { aliases, imports, notes, settings, words } from "@jin/sync/tables";
+import {
+  aliases,
+  imports,
+  notes,
+  reviews,
+  settings,
+  words,
+} from "@jin/sync/tables";
 import type { LogicalType, SyncedField } from "@jin/sync/types";
 import { Schema, Table, column } from "@powersync/common";
 
@@ -42,6 +49,7 @@ export const createSchema = (options: { localOnly: boolean }) =>
     imports: tableOf(imports.fields, options),
     settings: tableOf(settings.fields, options),
     aliases: tableOf(aliases.fields, options),
+    reviews: tableOf(reviews.fields, options),
   });
 
 /** The schema of an account's database, which syncs. */
