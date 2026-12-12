@@ -1,5 +1,6 @@
 import { Button } from "@jin/ui/button";
-import { color, space, type } from "@jin/ui/tokens";
+import { font } from "@jin/ui/font";
+import { color, fontSize, space } from "@jin/ui/tokens";
 import { useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
@@ -53,7 +54,12 @@ export const UpdatePrompt = () => {
   return (
     <View style={styles.banner} accessibilityLiveRegion="polite">
       <Text style={styles.text}>Update ready</Text>
-      <Button label="Restart to update" variant="text" onPress={update} />
+      <Button
+        label="Restart to update"
+        variant="plain"
+        size="small"
+        onPress={update}
+      />
     </View>
   );
 };
@@ -63,8 +69,8 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: space.lg,
-    backgroundColor: color.surfaceMuted,
+    paddingHorizontal: space[4],
+    backgroundColor: color.grouped,
   },
-  text: { ...type.caption, color: color.text },
+  text: { ...font.text("400"), fontSize: fontSize.footnote, color: color.ink },
 });

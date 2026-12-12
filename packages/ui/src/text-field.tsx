@@ -1,6 +1,6 @@
 import { Host, TextInput } from "@expo/ui";
 
-import { color, radius, space } from "./tokens";
+import { color, radius, space } from "./foundations/tokens";
 
 export interface TextFieldProps {
   label: string;
@@ -27,9 +27,9 @@ export const TextField = ({
       secureTextEntry={secure}
       autoCapitalize="none"
       style={{
-        padding: space.md,
-        borderRadius: radius.md,
-        backgroundColor: color.surfaceMuted,
+        padding: space[3],
+        borderRadius: radius.field,
+        backgroundColor: color.grouped,
       }}
     />
   </Host>

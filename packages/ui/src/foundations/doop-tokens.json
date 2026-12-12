@@ -1,0 +1,329 @@
+{
+  "tokens": [
+    {
+      "name": "--color-ground",
+      "type": "color",
+      "value": "#FFFFFF",
+      "description": "Screen background (systemBackground, light)"
+    },
+    {
+      "name": "--color-grouped",
+      "type": "color",
+      "value": "#F2F2F7",
+      "description": "Grouped background behind Form/List sections (systemGroupedBackground)"
+    },
+    {
+      "name": "--color-ink",
+      "type": "color",
+      "value": "#1C1C1E",
+      "description": "Primary text (label)"
+    },
+    {
+      "name": "--color-ink-secondary",
+      "type": "color",
+      "value": "#6E6E73",
+      "description": "Secondary text, subtitles (secondaryLabel)"
+    },
+    {
+      "name": "--color-ink-tertiary",
+      "type": "color",
+      "value": "#AEAEB2",
+      "description": "Placeholders, chevrons, inactive tab items (tertiaryLabel)"
+    },
+    {
+      "name": "--color-separator",
+      "type": "color",
+      "value": "#E5E5EA",
+      "description": "Row separators, field and card strokes (separator)"
+    },
+    {
+      "name": "--color-accent",
+      "type": "color",
+      "value": "#E5483B",
+      "description": "Vermilion seal-stamp red: app tint, primary buttons, logo"
+    },
+    {
+      "name": "--color-accent-edge",
+      "type": "color",
+      "value": "#B8352B",
+      "description": "Darker bottom edge under vermilion buttons"
+    },
+    {
+      "name": "--color-accent-tint",
+      "type": "color",
+      "value": "#FDECEA",
+      "description": "Light vermilion wash for selected states and badges"
+    },
+    {
+      "name": "--color-gold",
+      "type": "color",
+      "value": "#F5A623",
+      "description": "Streak"
+    },
+    {
+      "name": "--color-gold-edge",
+      "type": "color",
+      "value": "#C9850F",
+      "description": "Darker edge for gold"
+    },
+    {
+      "name": "--color-gold-tint",
+      "type": "color",
+      "value": "#FFF4DF",
+      "description": "Light gold wash"
+    },
+    {
+      "name": "--color-blue",
+      "type": "color",
+      "value": "#2F8CF0",
+      "description": "Listening skill"
+    },
+    {
+      "name": "--color-blue-edge",
+      "type": "color",
+      "value": "#1F6CC0",
+      "description": "Darker edge for blue"
+    },
+    {
+      "name": "--color-blue-tint",
+      "type": "color",
+      "value": "#E7F1FD",
+      "description": "Light blue wash"
+    },
+    {
+      "name": "--color-jade",
+      "type": "color",
+      "value": "#1FA26B",
+      "description": "Recognition skill and the daily goal"
+    },
+    {
+      "name": "--color-jade-tint",
+      "type": "color",
+      "value": "#E3F5EC",
+      "description": "Light jade wash"
+    },
+    {
+      "name": "--color-violet",
+      "type": "color",
+      "value": "#8B5CF6",
+      "description": "Tones skill"
+    },
+    {
+      "name": "--color-violet-tint",
+      "type": "color",
+      "value": "#F0EAFE",
+      "description": "Light violet wash"
+    },
+    {
+      "name": "--color-orange",
+      "type": "color",
+      "value": "#F2802B",
+      "description": "Sentence building skill"
+    },
+    {
+      "name": "--color-orange-tint",
+      "type": "color",
+      "value": "#FEEFE3",
+      "description": "Light orange wash"
+    },
+    {
+      "name": "--color-plum",
+      "type": "color",
+      "value": "#D6478A",
+      "description": "Handwriting skill"
+    },
+    {
+      "name": "--color-plum-tint",
+      "type": "color",
+      "value": "#FBE8F1",
+      "description": "Light plum wash"
+    },
+    {
+      "name": "--color-teal",
+      "type": "color",
+      "value": "#0F9FA8",
+      "description": "Translation skill"
+    },
+    {
+      "name": "--color-teal-tint",
+      "type": "color",
+      "value": "#E1F4F5",
+      "description": "Light teal wash"
+    },
+    {
+      "name": "--color-hairline",
+      "type": "color",
+      "value": "#D1D1D6",
+      "description": "Row separators inside grouped sections (opaqueSeparator)"
+    },
+    {
+      "name": "--color-scrim",
+      "type": "color",
+      "value": "rgba(0,0,0,0.4)",
+      "description": "Dimmed screen behind a sheet"
+    },
+    {
+      "name": "--color-camera",
+      "type": "color",
+      "value": "#0B0B0C",
+      "description": "Camera and document scanner background (system UI)"
+    },
+    {
+      "name": "--color-paper",
+      "type": "color",
+      "value": "#FBF7EE",
+      "description": "Notebook page in the scanner preview (illustration only)"
+    },
+    {
+      "name": "--color-pen",
+      "type": "color",
+      "value": "#2B3A67",
+      "description": "Blue pen handwriting on the notebook page (illustration only)"
+    },
+    {
+      "name": "--color-jade-edge",
+      "type": "color",
+      "value": "#17814F",
+      "description": "Darker edge under jade buttons (correct answer)"
+    },
+    {
+      "name": "--color-violet-edge",
+      "type": "color",
+      "value": "#6D3FD9",
+      "description": "Darker edge for violet (tones)"
+    },
+    {
+      "name": "--color-orange-edge",
+      "type": "color",
+      "value": "#C9631A",
+      "description": "Darker bottom edge for orange (sentences) surfaces."
+    },
+    {
+      "name": "--color-plum-edge",
+      "type": "color",
+      "value": "#AE2F6B",
+      "description": "Darker bottom edge for plum (handwriting) surfaces."
+    },
+    {
+      "name": "--color-teal-edge",
+      "type": "color",
+      "value": "#0B7C83",
+      "description": "Darker bottom edge for teal (translation) surfaces."
+    },
+    {
+      "name": "--color-focus",
+      "type": "color",
+      "value": "rgba(47,140,240,0.45)",
+      "description": "Keyboard focus ring (web and iPad keyboard). Never shown on touch."
+    },
+    {
+      "name": "--radius-tile",
+      "type": "radius",
+      "value": "8px",
+      "description": "SF Symbol tile in a list row"
+    },
+    {
+      "name": "--radius-field",
+      "type": "radius",
+      "value": "12px",
+      "description": "Inset grouped section, text fields"
+    },
+    {
+      "name": "--radius-button",
+      "type": "radius",
+      "value": "16px",
+      "description": "Large buttons"
+    },
+    {
+      "name": "--radius-card",
+      "type": "radius",
+      "value": "18px",
+      "description": "Stat cards"
+    },
+    {
+      "name": "--radius-pill",
+      "type": "radius",
+      "value": "999px",
+      "description": "Fully rounded: switches, tags, pills."
+    },
+    { "name": "--spacing-1", "type": "spacing", "value": "4px" },
+    { "name": "--spacing-2", "type": "spacing", "value": "8px" },
+    { "name": "--spacing-3", "type": "spacing", "value": "12px" },
+    { "name": "--spacing-4", "type": "spacing", "value": "16px" },
+    { "name": "--spacing-5", "type": "spacing", "value": "20px" },
+    { "name": "--spacing-6", "type": "spacing", "value": "24px" },
+    { "name": "--spacing-8", "type": "spacing", "value": "32px" },
+    {
+      "name": "--font-rounded",
+      "type": "fontFamily",
+      "value": "\"Nunito\", \"SF Pro Rounded\", ui-rounded, \"Noto Sans TC\", \"PingFang TC\", sans-serif",
+      "description": "Headings, buttons, numbers. Ships as SF Pro Rounded (.fontDesign(.rounded)); Nunito stands in on the canvas"
+    },
+    {
+      "name": "--font-text",
+      "type": "fontFamily",
+      "value": "\"Inter\", \"SF Pro Text\", -apple-system, \"Noto Sans TC\", \"PingFang TC\", sans-serif",
+      "description": "Body and form text. Ships as SF Pro; Inter stands in on the canvas"
+    },
+    {
+      "name": "--font-hanzi",
+      "type": "fontFamily",
+      "value": "\"Noto Sans TC\", \"PingFang TC\", sans-serif",
+      "description": "Traditional Chinese characters. Ships as PingFang TC"
+    },
+    {
+      "name": "--text-caption",
+      "type": "fontSize",
+      "value": "12px",
+      "description": ".caption"
+    },
+    {
+      "name": "--text-footnote",
+      "type": "fontSize",
+      "value": "13px",
+      "description": ".footnote"
+    },
+    {
+      "name": "--text-subheadline",
+      "type": "fontSize",
+      "value": "15px",
+      "description": ".subheadline"
+    },
+    {
+      "name": "--text-callout",
+      "type": "fontSize",
+      "value": "16px",
+      "description": ".callout"
+    },
+    {
+      "name": "--text-body",
+      "type": "fontSize",
+      "value": "17px",
+      "description": ".body / .headline"
+    },
+    {
+      "name": "--text-title3",
+      "type": "fontSize",
+      "value": "20px",
+      "description": ".title3"
+    },
+    {
+      "name": "--text-title2",
+      "type": "fontSize",
+      "value": "22px",
+      "description": ".title2"
+    },
+    {
+      "name": "--text-title1",
+      "type": "fontSize",
+      "value": "28px",
+      "description": ".title"
+    },
+    {
+      "name": "--text-large-title",
+      "type": "fontSize",
+      "value": "34px",
+      "description": ".largeTitle"
+    }
+  ]
+}

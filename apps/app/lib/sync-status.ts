@@ -1,7 +1,5 @@
-import { color, space, type } from "@jin/ui/tokens";
 import { usePowerSync, useStatus } from "@powersync/react";
 import { useEffect, useState } from "react";
-import { StyleSheet, Text } from "react-native";
 
 const usePendingUploads = () => {
   const powersync = usePowerSync();
@@ -26,31 +24,20 @@ const usePendingUploads = () => {
   return count;
 };
 
-export const SyncStatus = () => {
+/** Whether this device is offline, syncing or up to date, and how many changes wait to upload, in a few words. */
+export const useSyncStatus = () => {
   const status = useStatus();
   const pending = usePendingUploads();
-  const connection = status.connected ? "Online" : "Offline";
 
-  const queue =
-    pending === 0
-      ? "everything synced"
-      : `${pending} change${pending === 1 ? "" : "s"} waiting to upload`;
+  if (pending > 0) {
+    return `${pending} change${pending === 1 ? "" : "s"} to upload`;
+  }
 
-  return (
-    <Text
-      style={styles.status}
-      accessibilityLiveRegion="polite"
-      testID="sync-status"
-    >
-      {connection} · {queue}
-    </Text>
-  );
+  if (!status.connected) {
+    return "Offline";
+  }
+
+  return status.hasSynced && !status.dataFlowStatus.downloading
+    ? "Up to date"
+    : "Syncing";
 };
-
-const styles = StyleSheet.create({
-  status: {
-    ...type.caption,
-    color: color.textMuted,
-    paddingVertical: space.xs,
-  },
-});

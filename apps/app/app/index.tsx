@@ -1,64 +1,35 @@
-import { Button } from "@jin/ui/button";
-import { color, space, type } from "@jin/ui/tokens";
-import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
+import { EmptyState } from "@jin/ui/empty-state";
+import { IconButton } from "@jin/ui/icon-button";
+import { IconTile } from "@jin/ui/icon-tile";
 
-import { AuthForm } from "@/components/auth-form";
-import { DatabaseOpenFailed } from "@/components/database-open-failed";
-import { Notes } from "@/components/notes";
-import { ReferenceStatus } from "@/components/reference-status";
-import { SyncStatus } from "@/components/sync-status";
-import { useAccount } from "@/lib/account";
-import { SyncProvider } from "@/lib/sync";
+import { Centered } from "@/components/centered";
+import { TabScreen } from "@/components/tab-screen";
 
-export default function Home() {
-  const { account, loading, signOut } = useAccount();
-
-  if (loading) {
-    return (
-      <View style={styles.screen}>
-        <ActivityIndicator />
-      </View>
-    );
-  }
-
-  if (!account) {
-    return (
-      <View style={styles.screen}>
-        <AuthForm />
-      </View>
-    );
-  }
-
+export default function Practice() {
   return (
-    <View style={styles.screen}>
-      <View style={styles.header}>
-        <Text style={styles.account}>{account.email}</Text>
-        <Button label="Sign out" variant="text" onPress={signOut} />
-      </View>
-      <SyncProvider
-        accountId={account.id}
-        opening={<ActivityIndicator />}
-        failed={DatabaseOpenFailed}
-      >
-        <SyncStatus />
-        <ReferenceStatus />
-        <Notes accountId={account.id} />
-      </SyncProvider>
-    </View>
+    <TabScreen
+      title="Practice"
+      trailing={
+        <>
+          <IconButton symbol="bell" accessibilityLabel="Reminders" disabled />
+          <IconButton
+            symbol="plus"
+            fill="solid"
+            accessibilityLabel="Add words"
+            disabled
+          />
+        </>
+      }
+    >
+      <Centered>
+        <EmptyState
+          icon={
+            <IconTile symbol="bolt.fill" tone="neutral" size="xl" fill="tint" />
+          }
+          title="Nothing to practice yet"
+          body="Add words in Vocabulary. Your reviews and exercises show up here."
+        />
+      </Centered>
+    </TabScreen>
   );
 }
-
-const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    padding: space.lg,
-    gap: space.sm,
-    backgroundColor: color.surface,
-  },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  account: { ...type.body, color: color.text },
-});
