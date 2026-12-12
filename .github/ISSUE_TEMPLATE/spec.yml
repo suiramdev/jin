@@ -13,7 +13,7 @@ body:
     attributes:
       label: Context
       description: What is the situation today, and why does this matter? Link the issues, pull requests or pages it relates to.
-      placeholder: The recognition exercise shows every word of the lesson, including the ones the learner already knows well.
+      placeholder: The recognition exercise shows every word in the vocabulary, including the ones the learner already knows well.
     validations:
       required: true
 

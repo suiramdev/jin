@@ -12,7 +12,7 @@ body:
     attributes:
       label: Area
       options:
-        - Lessons, entry and import
+        - Vocabulary, quick add and import
         - Spaced repetition, generation or audio
         - Exercises
         - Practice home, reminders, streak or progress

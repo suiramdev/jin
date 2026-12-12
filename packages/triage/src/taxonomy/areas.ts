@@ -18,9 +18,9 @@ export const AREAS = {
   content: {
     color: "c2e0c6",
     criterion:
-      "The learner's own base: lessons, manual entry, photo, screenshot or PDF import, OCR and extraction, the review screen, dictionaries and reference data, starter content or sharing a lesson",
+      "The learner's own vocabulary: the vocabulary bank, quick add and manual entry, importing text, photos, screenshots or PDFs, OCR and extraction, the review screen, dictionaries and reference data, starter content or sharing with classmates",
     description:
-      "Lessons, manual entry, photo and PDF import, review, reference data",
+      "Vocabulary bank, quick add, text, photo and PDF import, review, reference data",
     name: "area: content",
   },
   engine: {
@@ -49,7 +49,7 @@ export const AREAS = {
   practice: {
     color: "d4c5f9",
     criterion:
-      "Practice and habit: the free practice home, reminders and notifications, the streak, progress per word and lesson, a guided path, or gamification such as XP and leagues",
+      "Practice and habit: the free practice home, reminders and notifications, the streak, progress per word and for the whole vocabulary, a guided path, or gamification such as XP and leagues",
     description: "Practice home, reminders, streak, progress, gamification",
     name: "area: practice",
   },

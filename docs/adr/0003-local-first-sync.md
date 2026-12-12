@@ -17,7 +17,7 @@ The usual pattern for Postgres plus oRPC is "the server is the truth, and the cl
 
 Some facts about the data make the problem easier:
 
-- **One person writes.** There is one learner per account and a few devices. There is no co-editing in the MVP: lesson sharing (v2) makes a copy.
+- **One person writes.** There is one learner per account and a few devices. There is no co-editing in the MVP: sharing with classmates (v2) makes a copy.
 - **The busiest data is append-only.** A review is an event: item, skill, grade, time. Reviews from two devices never conflict, so they merge by union.
 - **Schedules are derived.** FSRS state per (item, skill), item states, streak and progress can all be recomputed from the content and the review log.
 
@@ -26,7 +26,7 @@ Some facts about the data make the problem easier:
 | Class | Examples | Where it lives | Synced? |
 | --- | --- | --- | --- |
 | Reference data | CC-CEDICT, CFDICT, OpenCC tables, stroke data, TOCFL lists | Versioned read-only SQLite files, built in CI with indexes and FTS5 tables, bundled in the iOS app or downloaded once on the web | No. A new version replaces the file. |
-| User content | Lessons, items (words, sentences, patterns), aliases, settings (including time zone) | Client SQLite | Yes. Records merge per field. |
+| User content | Vocabulary items (words; whether sentences and patterns are kept is open in the product doc), import history, aliases, settings (including time zone) | Client SQLite | Yes. Records merge per field. |
 | Review log | One row per answer | Client SQLite | Yes. Rows are only inserted and merge by union. |
 | Derived state | FSRS cards, item states, streak, progress | Client SQLite, as a cache | No. Recomputed from the two classes above. |
 | Generated material | i+1 sentences, TTS audio | Client SQLite and files | Sentences yes, as content. Audio no: it is a local cache. |
@@ -90,9 +90,8 @@ The PowerSync database cannot open arbitrary files, so reference data has its ow
 | --- | --- |
 | Same field edited on two devices | Last writer wins per **field**, by HLC. Fixing the pinyin on one device and the meaning on another keeps both edits. |
 | Reviews of the same item on two devices | Both are kept (`insert … on conflict do nothing`). Review rows are never updated or moved. The merged log is replayed to recompute FSRS state; ts-fsrs can reschedule from a review history. |
-| Delete on one device, edit on another | Deletes are row-level and win. The server never purges a deleted row while the account exists, so a late edit from a device that was offline for months finds the tombstone and is dropped. Restoring is an explicit "restore" action, never a side effect of an edit. Deleting a lesson soft-deletes its items. Their reviews stay as history. |
-| Same word added on two devices | The handler checks the natural key (lesson, kind, normalised characters) under the per-user lock. The row with the lowest UUIDv7 survives. The other becomes an `alias(fromId → survivorId)` row, which syncs to every device. Reads and FSRS replay resolve item ids through aliases, so reviews never move. The server decides alone, so all devices agree. |
-| Same lesson on two devices (typically from all-in-one data meeting an account) | Same mechanism. The natural key is the normalised title plus the lesson's source (the textbook or teacher), so "Lesson 3" from two different books stays apart. |
+| Delete on one device, edit on another | Deletes are row-level and win. The server never purges a deleted row while the account exists, so a late edit from a device that was offline for months finds the tombstone and is dropped. Restoring is an explicit "restore" action, never a side effect of an edit. Deleting an item keeps its reviews as history. |
+| Same word added on two devices | The handler checks the natural key (kind, normalised characters) under the per-user lock. The row with the lowest UUIDv7 survives. The other becomes an `alias(fromId → survivorId)` row, which syncs to every device. Reads and FSRS replay resolve item ids through aliases, so reviews never move. The server decides alone, so all devices agree. |
 
 ### Migrations
 
@@ -112,7 +111,7 @@ All-in-one is not a separate build. It is the same app with no server URL set, s
 - **AI:** on-device adapters, or the learner's own API key (ADR 0004). Without either, the cloud-only features (photo extraction, generation) fall back to manual entry.
 - **Web all-in-one:** the static build with its service worker (ADR 0001), served from any static host, with data in OPFS.
 - **Backup:** with no server copy, the app offers export and import of the database file. On the web, where browser storage can be cleared, it reminds the learner to use it.
-- **Moving to a backend:** after sign-in, the app asks whether to add this device's data to the account. If yes, it reads the all-in-one database and writes the rows in one write transaction on the account's database, which queues them for upload. If the account already has data, the natural-key merge above handles duplicate lessons and items.
+- **Moving to a backend:** after sign-in, the app asks whether to add this device's data to the account. If yes, it reads the all-in-one database and writes the rows in one write transaction on the account's database, which queues them for upload. If the account already has data, the natural-key merge above handles duplicate items.
 - **Leaving a backend:** signing out keeps the account's database on the device, and the app reopens the all-in-one database.
 
 ### Fallback: our own sync
@@ -136,6 +135,6 @@ The conflict rules above stay the same.
 
 ## Reopen if
 
-- A feature needs several people writing the same data, such as shared lessons that stay live after sharing.
+- A feature needs several people writing the same data, such as shared vocabulary that stays live after sharing.
 - Running `@powersync/web` inside the Expo web build proves fragile.
 - PowerSync's license or hosting changes.
