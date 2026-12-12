@@ -84,6 +84,8 @@ const EntryRow = z.object({
   ),
 });
 
+const TIER = { exact: 0, exactMeaning: 1, prefix: 2, meaning: 3 } as const;
+
 const Ranking = z.object({ id: z.coerce.number(), exact: z.coerce.number() });
 
 interface Ranked {
@@ -113,7 +115,7 @@ const byCharacters = async (db: ReferenceDb, input: string, limit: number) =>
   ranked(
     await db.query(BY_CHARACTERS, [input, `${input}${LAST_CODE_POINT}`, limit]),
     "characters",
-    { exact: 0, other: 1 }
+    { exact: TIER.exact, other: TIER.prefix }
   );
 
 const byPinyin = async (db: ReferenceDb, query: PinyinQuery, limit: number) => {
@@ -125,8 +127,8 @@ const byPinyin = async (db: ReferenceDb, query: PinyinQuery, limit: number) => {
       : [pinyinSql(true), [...range, query.tones]];
 
   return ranked(await db.query(sql, params), "pinyin", {
-    exact: 0,
-    other: 2,
+    exact: TIER.exact,
+    other: TIER.prefix,
   });
 };
 
@@ -160,7 +162,10 @@ const byMeaning = async (db: ReferenceDb, input: string, limit: number) => {
     limit,
   ]);
 
-  return ranked(rows, "meaning", { exact: 1, other: 3 });
+  return ranked(rows, "meaning", {
+    exact: TIER.exactMeaning,
+    other: TIER.meaning,
+  });
 };
 
 const byLatin = async (db: ReferenceDb, input: string, limit: number) => {
@@ -198,11 +203,11 @@ export const searchDictionary = async (
 
   const best = new Map<number, Ranked>();
 
-  for (const candidate of found.toSorted(
-    (left, right) => left.tier - right.tier
-  )) {
-    if (!best.has(candidate.id)) {
-      best.set(candidate.id, candidate);
+  for (const tier of Object.values(TIER)) {
+    for (const candidate of found) {
+      if (candidate.tier === tier && !best.has(candidate.id)) {
+        best.set(candidate.id, candidate);
+      }
     }
   }
 
