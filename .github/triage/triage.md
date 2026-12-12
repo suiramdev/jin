@@ -27,7 +27,7 @@ The fields belong to the repository owner's account, under **Settings → Planni
 
 | Value | A reader would say |
 | --- | --- |
-| `High` | A main flow breaks for many learners with no workaround, or lessons, review history, credentials or personal data are at risk |
+| `High` | A main flow breaks for many learners with no workaround, or their vocabulary, review history, credentials or personal data are at risk |
 | `Medium` | A feature degrades for some learners, and a workaround exists |
 | `Low` | Cosmetic, or very few learners are affected |
 
@@ -56,7 +56,7 @@ The areas follow the product doc:
 | Label | Covers |
 | --- | --- |
 | `area: platform` | Architecture and tech stack, the all-in-one mode, local-first data and sync, accounts and auth, profile and settings, iOS, Android and web |
-| `area: content` | Lessons, manual entry, photo, screenshot and PDF import, the review screen, reference data, starter content, lesson sharing |
+| `area: content` | The vocabulary bank, quick add and manual entry, text, photo, screenshot and PDF import, the review screen, reference data, starter content, sharing with classmates |
 | `area: engine` | Spaced repetition (FSRS), level-aware sentence generation, text-to-speech |
 | `area: exercises` | Recognition, listening, tones, sentence reconstruction, handwriting, translation, pronunciation scoring |
 | `area: practice` | The free practice home, reminders, the streak, progress, a guided path, gamification |
@@ -102,7 +102,7 @@ When you cannot complete the spec yet, you may still create the issue. Add a **S
 ```md
 ### Still to define
 
-- [ ] Whether a lesson import keeps the order of the notebook page
+- [ ] Whether an import keeps the order of the notebook page
 - [ ] The file formats: PDF only, or PDF and images
 ```
 

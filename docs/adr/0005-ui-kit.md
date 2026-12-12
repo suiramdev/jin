@@ -39,7 +39,7 @@ Expo UI components live inside a `Host`, the bridge into SwiftUI (`UIHostingCont
 | Part of the app | Built with |
 | --- | --- |
 | Navigation: stacks, tabs, modals, deep links, web URLs | **Expo Router**, with its native stack and `expo-router/native-tabs`. It is not Expo UI: the universal tier has no navigation, and SwiftUI's `NavigationStack`/`TabView` would be a second navigation system with no URLs on the web. |
-| Inside screens: settings, profile, lesson lists, forms, pickers, sheets, the review screen for extracted items (#10) | Expo UI, **universal tier first**, through jin's wrappers in `packages/ui` |
+| Inside screens: settings, profile, the vocabulary list, forms, pickers, sheets, the review screen for extracted items (#10) | Expo UI, **universal tier first**, through jin's wrappers in `packages/ui` |
 | iOS polish the universal tier lacks (ContextMenu, Menu, DatePicker, segmented control, glass effect, charts on the progress view) | Expo UI SwiftUI tier, in `.ios.tsx` files, each with a version for the other platforms |
 | Exercise surfaces: character tiles, cards, drag-to-rebuild, tone picker, answer feedback | React Native views, with Reanimated and Gesture Handler |
 | Handwriting canvas | Skia (ADR 0001), as a React Native view |

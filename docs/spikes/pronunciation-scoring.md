@@ -111,7 +111,7 @@ None documents support for a Taiwan accent. ADR 0004 already allows cloud adapte
 
 - **Tone shapes**: Taiwan tone 3 is often a low fall, and tone 2 often dips before rising. This spike did *not* show that these shapes hurt scoring. The mainland control behaved the same. Learner and tutor recordings will tell.
 - **Fewer neutral tones**: 謝謝 is often *xièxiè* and 東西 *dōngxī*. Scoring must accept the Taiwan reading.
-- **Different lexical tones**: for example 星期 *xīngqí* and 垃圾 *lèsè*. Expected pinyin must come from the learner's validated lesson or a Taiwan-aware dictionary (CC-CEDICT "Taiwan pr."), not pypinyin. The prototype still uses pypinyin for word labels; none of its words differ between Taiwan and the mainland, apart from 謝謝, which is handled.
+- **Different lexical tones**: for example 星期 *xīngqí* and 垃圾 *lèsè*. Expected pinyin must come from the word's validated reading in the learner's vocabulary or a Taiwan-aware dictionary (CC-CEDICT "Taiwan pr."), not pypinyin. The prototype still uses pypinyin for word labels; none of its words differ between Taiwan and the mainland, apart from 謝謝, which is handled.
 - **Common mergers**: zh/ch/sh → z/c/s and -in/-ing. Every candidate model is mainland-trained, so syllable checks need a leniency policy.
 - **Sandhi** (3-3 → 2-3, 一, 不): score against surface tones derived from rules.
 

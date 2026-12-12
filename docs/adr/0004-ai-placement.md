@@ -39,7 +39,7 @@ A small policy table in the client picks an adapter per feature, from mode (back
 | --- | --- | --- | --- |
 | OCR | iOS: Apple Vision on-device (it recognises `zh-Hant` and `zh-Hans`). Web: a cloud vision model. PDFs with a text layer skip OCR: PDFKit on iOS, pdf.js on the web. | Cloud direct (all-in-one web) or manual entry | Free and offline on iOS. Extraction already needs the cloud. |
 | Extraction | Cloud LLM, server or direct | Manual entry | Mixed hanzi, pinyin and French or English notes need a strong model. Every result is reviewed anyway. On-device LLMs (Apple Foundation Models on Apple Intelligence devices) are a later experiment, not a dependency. |
-| i+1 generation | Cloud LLM. A batch is generated ahead while online and stored as content, so practice stays offline. | Practice uses lesson sentences only | Quality matters, and the known-word check in `core` filters the output. |
+| i+1 generation | Cloud LLM. A batch is generated ahead while online and stored as content, so practice stays offline. | Practice uses words, and sentences kept from imports if any | Quality matters, and the known-word check in `core` filters the output. |
 | TTS | Cloud neural zh-TW voice, cached as audio files | Platform voice (AVSpeechSynthesizer zh-TW on iOS, Web Speech where a zh-TW voice exists) | Taiwan Mandarin voice quality. Cached audio keeps playback offline. All-in-one mode uses the platform voice by default. |
 | Pronunciation | **Deferred from the MVP.** #22 returns when the settling test in the [spike report](../spikes/pronunciation-scoring.md) ([#34](https://github.com/suiramdev/jin/pull/34)) passes. When it does, on-device (see below). | Feature off | The spike found scoring not proven on learner speech. When it ships, latency, offline use and cost all point to on-device. |
 
@@ -64,7 +64,7 @@ The parts that still hold:
 ## Consequences
 
 - Each feature can move between on-device and cloud without UI changes, and the cost decision (an open question in the product doc) becomes a policy table, not a refactor.
-- Cloud features need a reachable server, or a key the learner brings. All-in-one learners without either still get every exercise, using manual entry, platform TTS and lesson sentences.
+- Cloud features need a reachable server, or a key the learner brings. All-in-one learners without either still get every exercise, using manual entry, platform TTS and the sentences kept from imports, if any.
 - We own a few Expo modules in Swift (Vision first) and their versioning.
 - Model downloads need storage management: showing their size, letting the learner delete them, and an offline check before an exercise that needs one.
 

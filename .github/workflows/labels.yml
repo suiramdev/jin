@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
     paths:
-      - packages/triage/src/taxonomy.ts
+      - packages/triage/src/taxonomy/**
       - packages/triage/src/sync-labels.ts
   workflow_dispatch:
 

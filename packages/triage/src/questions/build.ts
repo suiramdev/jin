@@ -43,7 +43,7 @@ const IMPACT_QUESTION: Question = {
   criteria: [
     "Cosmetic, or very few learners affected",
     "A feature degrades for some learners, and a workaround exists",
-    "A main flow breaks for many learners with no workaround, or their lessons, review history, credentials or personal data are at risk",
+    "A main flow breaks for many learners with no workaround, or their vocabulary, review history, credentials or personal data are at risk",
   ],
   instructions: "How much does this affect the people who learn with jin?",
   type: "score",
