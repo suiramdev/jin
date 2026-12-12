@@ -36,7 +36,6 @@ CREATE VIRTUAL TABLE meaning USING fts5 (
 
 const HEADER = /^#! (?<key>\w+)=(?<value>.*)$/u;
 
-/** What the database was built from, kept in its `meta` table. */
 export interface BuildSource {
   text: string;
   sha256: string;
@@ -121,8 +120,7 @@ const insertEntries = (db: Database, entries: CedictEntry[]) => {
 
 /**
  * Builds the reference database from CC-CEDICT's text, in memory, on the pinned SQLite WASM build
- * the web app also reads it with. The same source gives the same bytes: entries are sorted by code
- * point, ids follow that order, and nothing records the time of the build.
+ * the web app also reads it with, so the same source gives the same bytes on any machine.
  */
 export const buildReferenceDb = async (source: BuildSource) => {
   const sqlite3 = await sqlite3InitModule();

@@ -93,6 +93,12 @@ describe("searchDictionary by pinyin", () => {
     expect(new Set(found)).toEqual(new Set(["電話 diànhuà"]));
   });
 
+  test("a tone number marks only the syllable before it", async () => {
+    expect(await first("dianhua4")).toBe("電話 diànhuà");
+
+    expect(await headwords("dianhua3")).toEqual([]);
+  });
+
   test("finds a word by its mainland reading too, and shows the Taiwan one", async () => {
     const [found] = await searchDictionary(db, "laji");
 

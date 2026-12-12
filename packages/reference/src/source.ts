@@ -13,7 +13,8 @@ export const CEDICT = {
   sha256: "2e8921a90b9abdca2ce78b8a6af104368f848681b7afe8020043f500fbe0238a",
 };
 
-const sha256 = (bytes: Uint8Array) =>
+/** Hex SHA-256 of some bytes. */
+export const sha256 = (bytes: Uint8Array) =>
   createHash("sha256").update(bytes).digest("hex");
 
 const download = async () => {

@@ -1,13 +1,11 @@
 import { normalizeReading } from "./pinyin";
 
-/** A measure word CC-CEDICT gives for an entry ("CL:個|个[ge4]"). */
 export interface Classifier {
   traditional: string;
   simplified: string;
   reading: string;
 }
 
-/** One dictionary entry: characters and one reading. */
 export interface CedictEntry {
   traditional: string;
   simplified: string;
@@ -105,10 +103,7 @@ const mergeInto = (kept: CedictEntry, entry: CedictEntry) => {
   return {
     ...first,
     mainland: first.mainland ?? second.mainland,
-    meanings: unique(
-      [...kept.meanings, ...entry.meanings],
-      (meaning) => meaning
-    ),
+    meanings: [...new Set([...kept.meanings, ...entry.meanings])],
     classifiers: unique([...kept.classifiers, ...entry.classifiers], (item) =>
       JSON.stringify(item)
     ),

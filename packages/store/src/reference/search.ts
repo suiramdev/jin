@@ -1,9 +1,9 @@
 import { parsePinyinQuery, toMarks } from "@jin/reference/pinyin";
+import type { PinyinQuery } from "@jin/reference/pinyin";
 import { z } from "zod";
 
 import type { ReferenceDb, Row } from "./port";
 
-/** A reading in numbered pinyin, as stored, and tone-marked, for display. */
 export interface Reading {
   numbered: string;
   pinyin: string;
@@ -22,7 +22,6 @@ export interface DictionaryEntry {
   classifiers: { traditional: string; simplified: string; reading: Reading }[];
 }
 
-/** What the input matched: the characters, a reading, or an English meaning. */
 export type MatchKind = "characters" | "pinyin" | "meaning";
 
 export interface DictionaryMatch {
@@ -85,12 +84,13 @@ const EntryRow = z.object({
   ),
 });
 
-const Exact = z.object({ exact: z.coerce.number() });
+const Ranking = z.object({ id: z.coerce.number(), exact: z.coerce.number() });
 
 interface Ranked {
-  entry: DictionaryEntry;
-  match: MatchKind;
+  id: number;
   tier: number;
+  match: MatchKind;
+  row: Row;
 }
 
 const ranked = (
@@ -99,13 +99,13 @@ const ranked = (
   tiers: { exact: number; other: number }
 ) =>
   rows.map((row) => {
-    const entry: DictionaryEntry = EntryRow.parse(row);
-    const { exact } = Exact.parse(row);
+    const { id, exact } = Ranking.parse(row);
 
     return {
-      entry,
-      match,
+      id,
       tier: exact ? tiers.exact : tiers.other,
+      match,
+      row,
     } satisfies Ranked;
   });
 
@@ -116,22 +116,28 @@ const byCharacters = async (db: ReferenceDb, input: string, limit: number) =>
     { exact: 0, other: 1 }
   );
 
-const byPinyin = async (db: ReferenceDb, input: string, limit: number) => {
-  const query = parsePinyinQuery(input);
+const byPinyin = async (db: ReferenceDb, query: PinyinQuery, limit: number) => {
+  const range = [query.key, `${query.key}{`, limit];
 
-  if (!query) {
-    return [];
-  }
+  const [sql, params] =
+    query.tones === null
+      ? [pinyinSql(false), range]
+      : [pinyinSql(true), [...range, query.tones]];
 
-  const params = [query.key, `${query.key}{`, limit];
-
-  const rows = await db.query(
-    pinyinSql(query.tones !== null),
-    query.tones === null ? params : [...params, query.tones]
-  );
-
-  return ranked(rows, "pinyin", { exact: 0, other: 2 });
+  return ranked(await db.query(sql, params), "pinyin", {
+    exact: 0,
+    other: 2,
+  });
 };
+
+const PREFIX_FROM = 3;
+
+const exactGlosses = (phrase: string) =>
+  [phrase, `to ${phrase}`].flatMap((variant) => {
+    const quoted = JSON.stringify(variant).slice(1, -1);
+
+    return [`"${quoted}"`, `"${quoted};`, `; ${quoted}"`, `; ${quoted};`];
+  });
 
 const byMeaning = async (db: ReferenceDb, input: string, limit: number) => {
   const words = input.toLowerCase().match(WORD) ?? [];
@@ -157,17 +163,16 @@ const byMeaning = async (db: ReferenceDb, input: string, limit: number) => {
   return ranked(rows, "meaning", { exact: 1, other: 3 });
 };
 
-const PREFIX_FROM = 3;
+const byLatin = async (db: ReferenceDb, input: string, limit: number) => {
+  const query = parsePinyinQuery(input);
 
-const exactGlosses = (phrase: string) =>
-  [phrase, `to ${phrase}`].flatMap((variant) => {
-    const quoted = JSON.stringify(variant).slice(1, -1);
+  const [pinyin, meaning] = await Promise.all([
+    query ? byPinyin(db, query, limit) : [],
+    query?.tones ? [] : byMeaning(db, input, limit),
+  ]);
 
-    return [`"${quoted}"`, `"${quoted};`, `; ${quoted}"`, `; ${quoted};`];
-  });
-
-const hasTone = (input: string) =>
-  (parsePinyinQuery(input)?.tones ?? null) !== null;
+  return [...pinyin, ...meaning];
+};
 
 /**
  * Searches the dictionary for what the learner typed: characters (Traditional or Simplified, as a
@@ -189,20 +194,21 @@ export const searchDictionary = async (
 
   const found = CJK.test(trimmed)
     ? await byCharacters(db, trimmed, limit)
-    : [
-        ...(await byPinyin(db, trimmed, limit)),
-        ...(hasTone(trimmed) ? [] : await byMeaning(db, trimmed, limit)),
-      ];
+    : await byLatin(db, trimmed, limit);
 
-  const best = new Map<number, DictionaryMatch>();
+  const best = new Map<number, Ranked>();
 
-  for (const { entry, match } of found.toSorted(
+  for (const candidate of found.toSorted(
     (left, right) => left.tier - right.tier
   )) {
-    if (!best.has(entry.id)) {
-      best.set(entry.id, { entry, match });
+    if (!best.has(candidate.id)) {
+      best.set(candidate.id, candidate);
     }
   }
 
-  return [...best.values()].slice(0, limit);
+  return [...best.values()].slice(0, limit).map(({ row, match }) => {
+    const entry: DictionaryEntry = EntryRow.parse(row);
+
+    return { entry, match } satisfies DictionaryMatch;
+  });
 };

@@ -7,7 +7,7 @@ WORKDIR /app
 
 COPY . .
 RUN --mount=type=cache,target=/root/.bun/install/cache \
-  bun install --frozen-lockfile --ignore-scripts --filter app
+  bun install --frozen-lockfile --ignore-scripts --filter app --filter jin
 RUN bunx varlock codegen --path apps/app
 
 # EXPO_PUBLIC_* values are inlined into the bundle at build time.

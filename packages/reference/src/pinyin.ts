@@ -124,7 +124,6 @@ export const toneless = (marked: string) =>
     .replaceAll("ü", "u")
     .replaceAll(/[^a-z0-9]/gu, "");
 
-/** Keys for one reading: toneless for the index, tone-marked to filter on tones. */
 export const readingKeys = (reading: string) => {
   const marked = toMarks(reading).toLowerCase().replaceAll(/[\s']/gu, "");
 
@@ -160,7 +159,6 @@ const globClass = (char: string) => {
 const TONED_RUN = /[a-zü:]+[1-5]/gu;
 const PINYIN_INPUT = /^[a-züāáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ1-5\s':]+$/u;
 
-/** A pinyin query, typed with tone marks, tone numbers, or neither. */
 export interface PinyinQuery {
   /** Toneless key, matched as a prefix. */
   key: string;

@@ -1,4 +1,4 @@
-/** CC-CEDICT lines (2026-11-09 release, CC BY-SA 4.0) for tests, joined with CRLF as MDBG ships them. */
+/** CC-CEDICT lines for tests, joined with CRLF as MDBG ships them. */
 export const CEDICT_SAMPLE = [
   "# CC-CEDICT",
   "#! version=1",

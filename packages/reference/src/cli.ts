@@ -1,11 +1,10 @@
 #!/usr/bin/env bun
-import { createHash } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { gzipSync } from "node:zlib";
 
 import { buildReferenceDb } from "./build";
-import { loadCedict } from "./source";
+import { loadCedict, sha256 } from "./source";
 
 const outDir = path.resolve(process.argv[2] ?? "dist");
 const packageDir = path.resolve(import.meta.dir, "..");
@@ -17,12 +16,12 @@ const { db, bytes, entries } = await buildReferenceDb(source);
 
 db.close();
 
-const sha256 = createHash("sha256").update(bytes).digest("hex");
+const hash = sha256(bytes);
 
 const manifest = {
-  version: sha256.slice(0, 16),
+  version: hash.slice(0, 16),
   bytes: bytes.byteLength,
-  sha256,
+  sha256: hash,
 };
 
 await mkdir(outDir, { recursive: true });
@@ -44,6 +43,6 @@ const seconds = ((performance.now() - started) / 1000).toFixed(1);
 console.log(
   [
     `reference.db: ${entries} entries, ${megabytes(bytes.byteLength)} (${megabytes(gzipped.byteLength)} gzipped), built in ${seconds} s`,
-    `sha256 ${sha256}`,
+    `sha256 ${hash}`,
   ].join("\n")
 );

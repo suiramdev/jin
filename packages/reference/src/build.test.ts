@@ -47,9 +47,11 @@ describe("buildReferenceDb", () => {
       "SELECT e.reading, r.key FROM reading r JOIN entry e ON e.id = r.entry_id WHERE e.traditional IN ('長', '垃圾') ORDER BY e.id, r.key"
     );
 
+    const rows = Number(db.selectValue("SELECT count(*) FROM entry"));
+
     db.close();
 
-    expect(entries).toBeGreaterThan(30);
+    expect(entries).toBe(rows);
 
     expect(readings).toEqual([
       ["le4 se4", "laji"],

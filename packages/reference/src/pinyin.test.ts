@@ -48,12 +48,6 @@ describe("parsePinyinQuery", () => {
     expect(parsePinyinQuery("Diàn Huà")).toEqual(parsePinyinQuery("dian4hua4"));
   });
 
-  test("a tone number marks the syllable before it", () => {
-    expect(parsePinyinQuery("dianhua4")?.tones).toBe(
-      "d[iīíǐì][aāáǎà]nh[uūúǔùüǖǘǚǜ]à*"
-    );
-  });
-
   test("v and ü are read as u in the key", () => {
     expect(parsePinyinQuery("lv")?.key).toBe("lu");
 
