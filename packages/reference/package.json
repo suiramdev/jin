@@ -1,0 +1,26 @@
+{
+  "name": "@jin/reference",
+  "private": true,
+  "bin": {
+    "jin-reference": "./src/cli.ts"
+  },
+  "type": "module",
+  "exports": {
+    "./build": "./src/build.ts",
+    "./pinyin": "./src/pinyin.ts",
+    "./sample": "./src/sample.ts"
+  },
+  "scripts": {
+    "build": "jin-reference dist && mkdir -p ../../apps/app/public/reference && cp dist/reference.db dist/reference.db.gz dist/reference.json ../../apps/app/public/reference/",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@sqlite.org/sqlite-wasm": "3.55.0-build1"
+  },
+  "devDependencies": {
+    "@jin/config": "workspace:*",
+    "@types/bun": "catalog:",
+    "typescript": "^6.0.3"
+  }
+}

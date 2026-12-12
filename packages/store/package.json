@@ -14,6 +14,7 @@
       "browser": "./src/reference/index.web.ts",
       "default": "./src/reference/index.ts"
     },
+    "./reference/search": "./src/reference/search.ts",
     "./words": "./src/words.ts",
     "./write": "./src/write.ts"
   },
@@ -25,6 +26,7 @@
   "dependencies": {
     "@jin/api": "workspace:*",
     "@jin/core": "workspace:*",
+    "@jin/reference": "workspace:*",
     "@jin/sync": "workspace:*",
     "@powersync/common": "catalog:",
     "@sqlite.org/sqlite-wasm": "3.55.0-build1",
@@ -40,12 +42,14 @@
     "@powersync/react-native": "2.4.4",
     "@powersync/web": "2.7.2",
     "@types/bun": "catalog:",
+    "expo-file-system": "~58.0.17",
     "tsx": "^4.21.0",
     "typescript": "^6.0.3"
   },
   "peerDependencies": {
     "@op-engineering/op-sqlite": "*",
     "@powersync/react-native": "*",
-    "@powersync/web": "*"
+    "@powersync/web": "*",
+    "expo-file-system": "*"
   }
 }

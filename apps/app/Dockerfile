@@ -7,7 +7,7 @@ WORKDIR /app
 
 COPY . .
 RUN --mount=type=cache,target=/root/.bun/install/cache \
-  bun install --frozen-lockfile --ignore-scripts --filter app
+  bun install --frozen-lockfile --ignore-scripts --filter app --filter jin
 RUN bunx varlock codegen --path apps/app
 
 # EXPO_PUBLIC_* values are inlined into the bundle at build time.
@@ -16,7 +16,9 @@ ARG EXPO_PUBLIC_POWERSYNC_URL
 ENV NODE_ENV=production \
   EXPO_PUBLIC_SERVER_URL=$EXPO_PUBLIC_SERVER_URL \
   EXPO_PUBLIC_POWERSYNC_URL=$EXPO_PUBLIC_POWERSYNC_URL
-# The store build copies the PowerSync and reference workers into apps/app/public.
+# The reference build downloads the pinned CC-CEDICT release and writes the reference database, and
+# the store build the PowerSync and reference workers, into apps/app/public.
+RUN cd packages/reference && bun run build
 RUN cd packages/store && bun run build
 RUN cd apps/app && bun run build
 

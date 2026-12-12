@@ -38,6 +38,29 @@ jobs:
       - name: Unit tests
         run: bun run test
 
+  reference:
+    name: Reference data builds the same twice
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: package.json
+
+      - run: bun install --frozen-lockfile
+
+      # Downloads the pinned CC-CEDICT release, checks its hash, and reports the database's size.
+      - name: Build the reference database twice and compare
+        working-directory: packages/reference
+        run: |
+          bunx jin-reference dist | tee -a "$GITHUB_STEP_SUMMARY"
+          bunx jin-reference "$RUNNER_TEMP/again"
+          cmp dist/reference.db "$RUNNER_TEMP/again/reference.db"
+
   migrations:
     name: Migrations match the schema
     runs-on: ubuntu-latest

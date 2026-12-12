@@ -59,11 +59,7 @@ const call = (request: WithoutId<TabRequest>) => {
   return answered.promise;
 };
 
-/**
- * Web: the official SQLite WASM build on opfs-sahpool, in a worker. One tab owns the file; the
- * others forward queries to it (see web/coordinator.ts).
- */
-export const openReferenceDb = async () => {
+const openWorker = async () => {
   const db = {
     query: async (sql, params) => {
       const response = await call({ type: "query", sql, params });
@@ -79,6 +75,28 @@ export const openReferenceDb = async () => {
   await assertFts5(db);
 
   return db;
+};
+
+let opening: Promise<ReferenceDb> | null = null;
+
+const openOnce = async () => {
+  try {
+    return await openWorker();
+  } catch (error) {
+    opening = null;
+
+    throw error;
+  }
+};
+
+/**
+ * Web: the official SQLite WASM build on opfs-sahpool, in a worker. One tab owns the file; the
+ * others forward queries to it (see web/coordinator.ts).
+ */
+export const openReferenceDb = () => {
+  opening ??= openOnce();
+
+  return opening;
 };
 
 /** Which tab owns the reference database: this one, another one, or none yet. */

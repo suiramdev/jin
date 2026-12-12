@@ -33,6 +33,7 @@
   "devDependencies": {
     "@interfere/landmines": "0.4.0",
     "@jin/config": "workspace:*",
+    "@jin/reference": "workspace:*",
     "@jin/sync": "workspace:*",
     "@types/bun": "catalog:",
     "lefthook": "^2.1.6",
