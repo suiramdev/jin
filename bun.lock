@@ -7,6 +7,7 @@
       "devDependencies": {
         "@interfere/landmines": "0.4.0",
         "@jin/config": "workspace:*",
+        "@jin/reference": "workspace:*",
         "@jin/sync": "workspace:*",
         "@types/bun": "catalog:",
         "lefthook": "^2.1.6",
@@ -30,6 +31,7 @@
         "@expo/ui": "~58.1.0",
         "@expo/vector-icons": "^15.0.2",
         "@jin/api": "workspace:*",
+        "@jin/reference": "workspace:*",
         "@jin/store": "workspace:*",
         "@jin/sync": "workspace:*",
         "@jin/ui": "workspace:*",
@@ -45,10 +47,12 @@
         "@varlock/expo-integration": "1.2.2",
         "better-auth": "catalog:",
         "expo": "~58.1.0",
+        "expo-asset": "~58.0.21",
         "expo-build-properties": "~58.0.12",
         "expo-constants": "~58.0.16",
         "expo-crypto": "~58.0.9",
         "expo-dev-client": "~58.0.22",
+        "expo-file-system": "~58.0.17",
         "expo-font": "~58.0.12",
         "expo-linking": "~58.0.17",
         "expo-network": "~58.0.6",
@@ -169,11 +173,26 @@
         "varlock": "catalog:",
       },
     },
+    "packages/reference": {
+      "name": "@jin/reference",
+      "bin": {
+        "jin-reference": "./src/cli.ts",
+      },
+      "dependencies": {
+        "@sqlite.org/sqlite-wasm": "3.55.0-build1",
+      },
+      "devDependencies": {
+        "@jin/config": "workspace:*",
+        "@types/bun": "catalog:",
+        "typescript": "^6.0.3",
+      },
+    },
     "packages/store": {
       "name": "@jin/store",
       "dependencies": {
         "@jin/api": "workspace:*",
         "@jin/core": "workspace:*",
+        "@jin/reference": "workspace:*",
         "@jin/sync": "workspace:*",
         "@powersync/common": "catalog:",
         "@sqlite.org/sqlite-wasm": "3.55.0-build1",
@@ -189,6 +208,7 @@
         "@powersync/react-native": "2.4.4",
         "@powersync/web": "2.7.2",
         "@types/bun": "catalog:",
+        "expo-file-system": "~58.0.17",
         "tsx": "^4.21.0",
         "typescript": "^6.0.3",
       },
@@ -196,6 +216,7 @@
         "@op-engineering/op-sqlite": "*",
         "@powersync/react-native": "*",
         "@powersync/web": "*",
+        "expo-file-system": "*",
       },
     },
     "packages/sync": {
@@ -685,6 +706,8 @@
     "@jin/core": ["@jin/core@workspace:packages/core"],
 
     "@jin/db": ["@jin/db@workspace:packages/db"],
+
+    "@jin/reference": ["@jin/reference@workspace:packages/reference"],
 
     "@jin/store": ["@jin/store@workspace:packages/store"],
 

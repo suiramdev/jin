@@ -29,6 +29,12 @@
       "expo-router",
       "expo-secure-store",
       [
+        "expo-asset",
+        {
+          "assets": ["../../packages/reference/dist/reference.db"]
+        }
+      ],
+      [
         "expo-build-properties",
         {
           "ios": {

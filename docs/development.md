@@ -105,7 +105,7 @@ Only generated files are not linted: varlock's `env.ts` files, the Prisma client
 
 What this means in practice:
 
-- Package scripts use standard names (`dev`, `start`, `build`, `test`, `typecheck`, `typegen`, `deploy`, `lint`, `format`) and call a tool, never a script file. There are no `scripts/` folders.
+- Package scripts use standard names (`dev`, `start`, `build`, `test`, `typecheck`, `typegen`, `deploy`, `lint`, `format`) and call a tool, never a script file. There are no `scripts/` folders. A package that owns a job exposes it as a `bin` (`packages/reference`'s `jin-reference`), linked through the root `package.json`.
 - No barrel files: packages list explicit entry points in `exports` (`@jin/store/words`, `@jin/ui/button`, …).
 - A package's tests read only that package. Checks across the repository are root `*.contract.test.ts` files.
 - Tests wait on signals (a promise, an event), never on a sleep or a polling loop.
@@ -132,10 +132,39 @@ To add a synced table: add it to `packages/sync` (with its `versions` column), a
 
 ## Reference data
 
-Reference data is read-only SQLite behind the `ReferenceDb` port (`packages/store/src/reference`). No data ships yet; the scaffold opens an empty database and checks that SQLite has FTS5.
+Reference data is read-only SQLite behind the `ReferenceDb` port (`packages/store/src/reference`). The dictionary is the first data in it.
 
-- iOS: op-sqlite. FTS5 is enabled by `"op-sqlite": { "fts5": true }` in the root `package.json`, which is the file op-sqlite's podspec finds from `node_modules`. `openReferenceDb()` checks `PRAGMA compile_options` and throws if FTS5 is missing. A root contract test checks the podspec reads that file.
-- Web: the official SQLite WASM build on `opfs-sahpool`, in a worker that `packages/store`'s `build` writes to `apps/app/public/reference/`. The worker takes a Web Lock before it opens the pool, so the lock and the OPFS handles are released together. If it cannot open the pool, it lets the lock go and queues for it again. Other tabs send queries over a BroadcastChannel, with request ids, a timeout and resends, so a query in flight during a handover reaches the next owner.
+### The build
+
+`packages/reference` builds `reference.db` from CC-CEDICT. Its `build` runs the package's `jin-reference` CLI, which:
+
+1. Reads CC-CEDICT from a dated Internet Archive copy of MDBG's export (MDBG's own URL always serves the latest) and checks its SHA-256, both pinned in `packages/reference/src/source.ts`. The download is cached in `packages/reference/.cache`.
+2. Keeps one entry per characters and reading (長 cháng, 長 zhǎng). A gloss that is exactly `Taiwan pr. [...]` makes that the entry's reading, and CC-CEDICT's own the mainland one (垃圾 lèsè, mainland lājī), as `docs/product.md` asks. A capitalised line for a proper noun merges into the lower-case one. `CL:` glosses become classifiers.
+3. Writes the database with the SQLite WASM build the web app reads it with, sorted by code point, so the same source gives the same bytes on any machine. It prints the entry count, the size and the SHA-256, and writes `reference.json` (version and hash) and a gzipped copy.
+4. Copies the three files to `apps/app/public/reference/`.
+
+To update CC-CEDICT, pick a newer Internet Archive snapshot of the MDBG URL and change the URL and hash in `source.ts`. CI builds the database twice and fails if the bytes differ.
+
+Tables: `entry` (Traditional, Simplified, numbered pinyin, mainland reading, meanings and classifiers as JSON, and a popularity count: how many other headwords contain the word, a stand-in for frequency data), indexed on both scripts; `reading` (a toneless key such as `dianhua` and the tone-marked reading, for both readings of an entry); `meaning`, an FTS5 index over the English meanings (Porter stemming); `meta` (source, hash, date, licence).
+
+### Searching
+
+`searchDictionary(db, input)` (`@jin/store/reference/search`) takes what the learner typed:
+
+- Characters, Traditional or Simplified, match as a prefix.
+- Pinyin with tone marks, tone numbers or none: `dian` finds 點, 電 and 店; `diàn` and `dian4` only the fourth tone; `dianhua4` marks the last syllable; `v` and `ü` read as `u`.
+- English, through FTS5. Latin input is tried as pinyin and as English.
+
+Results come exact first (the characters or reading, then a meaning that is exactly the input, "to eat" counting for "eat"), then words that start with the input, then other English matches; the more common first within each. Entry ids change between builds: store characters and reading, never an id.
+
+### On the device
+
+- iOS: op-sqlite. The `expo-asset` plugin in `app.json` puts `reference.db` in the app bundle, and `openReferenceDb()` opens it there, read-only, so an app update always brings its own data. Build the reference data (`bun run build`, or `bun run dev`, which builds dependencies first) before building the iOS app. FTS5 is enabled by `"op-sqlite": { "fts5": true }` in the root `package.json`, which is the file op-sqlite's podspec finds from `node_modules`. `openReferenceDb()` checks `PRAGMA compile_options` and throws if FTS5 is missing. A root contract test checks the podspec reads that file.
+- Web: the official SQLite WASM build on `opfs-sahpool`, in a worker that `packages/store`'s `build` writes to `apps/app/public/reference/`. On each start the owning worker reads `reference.json`; when its version is not in OPFS yet, it downloads `reference.db`, checks its SHA-256, imports it (`importDb`) and deletes older versions. Offline, it opens the version it has. nginx serves the gzipped copy. The worker takes a Web Lock before it opens the pool, so the lock and the OPFS handles are released together. If it cannot open the pool, it lets the lock go and queues for it again. Other tabs send queries over a BroadcastChannel, with request ids, a timeout and resends, so a query in flight during a handover reaches the next owner.
+
+### Licence
+
+CC-CEDICT is © MDBG and its contributors, under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). `reference.db` is adapted from it (readings reordered, entries merged, classifiers split) and is shared under the same licence; its `meta` table records the source and the changes. The app credits CC-CEDICT next to the dictionary. Keep that credit, with the licence link, wherever dictionary data is shown.
 
 ## The web app offline
 
@@ -143,7 +172,7 @@ Reference data is read-only SQLite behind the `ReferenceDb` port (`packages/stor
 
 - Precached: `index.html`, the JS bundles, and the PowerSync and SQLite workers and WASM files. The app boots offline after its first visit.
 - `canvaskit.wasm` is not precached. The worker fetches it into its own cache after it activates, for the handwriting screen.
-- Reference data is not precached: it is imported into OPFS (ADR 0003).
+- Reference data is not precached: it is imported into OPFS (ADR 0003). Only its small `reference.json` manifest is, so the version matches the app.
 - Updates: a new worker installs in the background and waits. The app shows "Update ready"; it switches when the learner accepts, or on the next launch. nginx serves `service-worker.js` with `Cache-Control: no-cache`.
 
 The worker is registered in production builds only, not under Metro.
