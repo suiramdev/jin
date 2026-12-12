@@ -50,7 +50,14 @@ describe("uploadQueued", () => {
 
     expect(upload).toHaveBeenCalledWith({
       schemaVersion: SCHEMA_VERSION,
-      ops: [{ op: "PUT", table: "notes", id: "0190-a", data: { body: "hi" } }],
+      ops: [
+        {
+          op: "PUT",
+          table: "notes",
+          id: "0190-a",
+          data: { body: "hi" },
+        },
+      ],
     });
 
     expect(complete).toHaveBeenCalledTimes(1);
@@ -77,6 +84,27 @@ describe("uploadQueued", () => {
       table: "notes",
       id: "x",
       data: undefined,
+      hlc: undefined,
     });
+  });
+
+  test("metadata that is not an HLC is left out rather than blocking the queue", () => {
+    expect(
+      toUploadOp({ op: "DELETE", table: "words", id: "x", metadata: "{" }).hlc
+    ).toBeUndefined();
+  });
+
+  test("a write's HLC travels from its metadata", () => {
+    const hlc = "001765000000000-0000-phone";
+
+    expect(
+      toUploadOp({
+        op: "PATCH",
+        table: "words",
+        id: "x",
+        opData: { meaning: "long" },
+        metadata: JSON.stringify({ hlc }),
+      }).hlc
+    ).toBe(hlc);
   });
 });

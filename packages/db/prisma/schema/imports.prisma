@@ -1,0 +1,13 @@
+/// Past imports. Its fields mirror `imports` in packages/sync.
+model Import {
+  id        String    @id @db.Uuid
+  userId    String    @map("user_id")
+  kind      String
+  createdAt DateTime  @map("created_at") @db.Timestamptz
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz
+  versions  Json      @default("{}") @db.JsonB
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("imports")
+}

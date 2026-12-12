@@ -1,0 +1,18 @@
+/// The learner's settings, one live row each. Its fields mirror `settings` in packages/sync.
+model Setting {
+  id              String    @id @db.Uuid
+  userId          String    @map("user_id")
+  script          String?
+  romanization    String?
+  appLanguage     String?   @map("app_language")
+  meaningLanguage String?   @map("meaning_language")
+  dailyGoal       Int?      @map("daily_goal")
+  reminderTime    String?   @map("reminder_time")
+  timeZone        String?   @map("time_zone")
+  deletedAt       DateTime? @map("deleted_at") @db.Timestamptz
+  versions        Json      @default("{}") @db.JsonB
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("settings")
+}

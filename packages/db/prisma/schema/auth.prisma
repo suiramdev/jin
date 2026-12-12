@@ -9,6 +9,10 @@ model User {
   sessions      Session[]
   accounts      Account[]
   notes         Note[]
+  words         Word[]
+  imports       Import[]
+  settings      Setting[]
+  aliases       Alias[]
 
   @@unique([email])
   @@map("user")

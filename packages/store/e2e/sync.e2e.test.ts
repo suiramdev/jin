@@ -13,8 +13,9 @@ import { z } from "zod";
 
 import { Connector } from "../src/connector";
 import { NOTES_QUERY, addNote } from "../src/notes";
-import { AppSchema } from "../src/schema";
-import type { Note } from "../src/schema";
+import { AppSchema, createSchema } from "../src/schema";
+import type { Note, Word } from "../src/schema";
+import { WORDS_QUERY, addWord, editWord } from "../src/words";
 
 const SERVER_URL = process.env.E2E_SERVER_URL ?? "http://localhost:3000";
 const POWERSYNC_URL = process.env.E2E_POWERSYNC_URL ?? "http://localhost:8090";
@@ -104,24 +105,25 @@ const uploaded = (powersync: PowerSyncDatabase) => {
   return done.promise;
 };
 
-const notesWhen = (
+const rowsWhen = <Row>(
   powersync: PowerSyncDatabase,
-  ready: (notes: Note[]) => boolean
+  query: string,
+  ready: (rows: Row[]) => boolean
 ) => {
-  const seen = Promise.withResolvers<Note[]>();
+  const seen = Promise.withResolvers<Row[]>();
   const watching = new AbortController();
 
   powersync.watch(
-    NOTES_QUERY,
+    query,
     [],
     {
       onResult: (results) => {
-        const notes: Note[] = results.rows?._array ?? [];
+        const rows: Row[] = results.rows?._array ?? [];
 
-        if (ready(notes)) {
+        if (ready(rows)) {
           watching.abort();
 
-          seen.resolve(notes);
+          seen.resolve(rows);
         }
       },
       onError: seen.reject,
@@ -131,6 +133,21 @@ const notesWhen = (
 
   return seen.promise;
 };
+
+const notesWhen = (
+  powersync: PowerSyncDatabase,
+  ready: (notes: Note[]) => boolean
+) => rowsWhen(powersync, NOTES_QUERY, ready);
+
+const wordsWhen = (
+  powersync: PowerSyncDatabase,
+  ready: (words: Word[]) => boolean
+) => rowsWhen(powersync, WORDS_QUERY, ready);
+
+const bothEdits = (words: Word[]) =>
+  words.length === 1 &&
+  words[0]?.reading === "zhǎng" &&
+  words[0]?.meaning === "to grow";
 
 const device = async (account: Account, name: string) => {
   const powersync = new PowerSyncDatabase({
@@ -278,6 +295,125 @@ describe("sync, end to end", () => {
     assert.equal(invalid.applied, 0);
 
     assert.equal(invalid.rejected.length, 1);
+  });
+
+  test("edits of different fields, made offline on two devices, both survive", async () => {
+    const learner = await signUp();
+
+    const phone = await device(learner, "phone-edits");
+
+    const laptop = await device(learner, "laptop-edits");
+
+    const id = await addWord(phone.powersync, learner.id, {
+      characters: "長",
+      reading: "cháng",
+      meaning: "long",
+      origin: "manual",
+    });
+
+    await uploaded(phone.powersync);
+
+    await wordsWhen(laptop.powersync, (words) => words.length === 1);
+
+    await Promise.all([phone.goOffline(), laptop.goOffline()]);
+
+    assert.equal(
+      await editWord(phone.powersync, id, { reading: "zhǎng" }),
+      true
+    );
+
+    assert.equal(
+      await editWord(laptop.powersync, id, { meaning: "to grow" }),
+      true
+    );
+
+    await Promise.all([phone.goOnline(), laptop.goOnline()]);
+
+    await Promise.all([uploaded(phone.powersync), uploaded(laptop.powersync)]);
+
+    const [onPhone] = await wordsWhen(phone.powersync, bothEdits);
+
+    const [onLaptop] = await wordsWhen(laptop.powersync, bothEdits);
+
+    assert.equal(onPhone?.id, id);
+
+    assert.equal(onLaptop?.natural_key, "長 zhang3");
+  });
+
+  test("the same word added offline on two devices merges into one", async () => {
+    const learner = await signUp();
+
+    const phone = await device(learner, "phone-duplicate");
+
+    const laptop = await device(learner, "laptop-duplicate");
+
+    await Promise.all([phone.goOffline(), laptop.goOffline()]);
+
+    const fromPhone = await addWord(phone.powersync, learner.id, {
+      characters: "長",
+      reading: "cháng",
+      meaning: "long",
+      origin: "manual",
+    });
+
+    const fromLaptop = await addWord(laptop.powersync, learner.id, {
+      characters: "長",
+      reading: "chang2",
+      meaning: "length",
+      origin: "manual",
+    });
+
+    const [survivor, merged] = [fromPhone, fromLaptop].toSorted();
+
+    await Promise.all([phone.goOnline(), laptop.goOnline()]);
+
+    await Promise.all([uploaded(phone.powersync), uploaded(laptop.powersync)]);
+
+    const one = (words: Word[]) =>
+      words.length === 1 && words[0]?.id === survivor;
+
+    await Promise.all([
+      wordsWhen(phone.powersync, one),
+      wordsWhen(laptop.powersync, one),
+    ]);
+
+    const [alias] = await rowsWhen<{ id: string; survivor_id: string }>(
+      phone.powersync,
+      "SELECT id, survivor_id FROM aliases",
+      (aliases) => aliases.length === 1
+    );
+
+    assert.deepEqual(alias, { id: merged, survivor_id: survivor });
+  });
+
+  test("the local-only variant keeps words on the device and queues nothing", async () => {
+    const local = new PowerSyncDatabase({
+      schema: createSchema({ localOnly: true }),
+      database: {
+        dbFilename: "all-in-one.sqlite",
+        dbLocation: dataDir,
+        implementation: { type: "node:sqlite" },
+      },
+    });
+
+    opened.push(local);
+
+    const id = await addWord(local, "local", {
+      characters: "茶",
+      reading: "chá",
+      meaning: "tea",
+      origin: "manual",
+    });
+
+    await editWord(local, id, { meaning: "tea (the drink)" });
+
+    const [word] = await local.getAll<Word>(WORDS_QUERY);
+
+    assert.equal(word?.meaning, "tea (the drink)");
+
+    assert.equal(word?.natural_key, "茶 cha2");
+
+    assert.equal(await pendingUploads(local), 0);
   });
 
   test("uploads need a session", async () => {

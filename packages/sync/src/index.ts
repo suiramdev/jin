@@ -1,26 +1,25 @@
+import { aliases, imports, notes, settings, words } from "./tables";
 import type { SyncedTable } from "./types";
 
-/** Bumped whenever a synced field changes. The server accepts N and N-1 (ADR 0003). */
-export const SCHEMA_VERSION = 1;
-
-/** The scaffold's one synced table. */
-export const notes = {
-  name: "notes",
-  fields: [
-    { name: "user_id", type: "text", nullable: false },
-    { name: "body", type: "text", nullable: false },
-    { name: "created_at", type: "timestamp", nullable: false },
-    { name: "deleted_at", type: "timestamp", nullable: true },
-  ],
-} as const satisfies SyncedTable;
+/**
+ * Bumped whenever a synced field changes. The server accepts N and N-1 (ADR 0003). Version 2 added
+ * words, imports, settings, aliases and the per-field `versions`.
+ */
+export const SCHEMA_VERSION = 2;
 
 /**
  * The synced tables, defined once. The client schema (packages/store) is generated from this list,
  * and the Postgres schema (packages/db) is checked against it.
  */
-export const syncedTables = [notes] as const satisfies readonly SyncedTable[];
+export const syncedTables = [
+  notes,
+  words,
+  imports,
+  settings,
+  aliases,
+] as const satisfies readonly SyncedTable[];
 
-type SyncedTableName = (typeof syncedTables)[number]["name"];
+export type SyncedTableName = (typeof syncedTables)[number]["name"];
 
 /**
  * Columns the client may write. The upload accepts these and no others, so every synced field is
@@ -28,9 +27,44 @@ type SyncedTableName = (typeof syncedTables)[number]["name"];
  */
 export const clientWritable = {
   notes: ["body", "created_at"],
+  words: [
+    "characters",
+    "reading",
+    "meaning",
+    "origin",
+    "import_id",
+    "created_at",
+    "updated_at",
+  ],
+  imports: ["kind", "created_at"],
+  settings: [
+    "script",
+    "romanization",
+    "app_language",
+    "meaning_language",
+    "daily_goal",
+    "reminder_time",
+    "time_zone",
+  ],
+  aliases: [],
 } as const satisfies Record<SyncedTableName, readonly string[]>;
 
-/** Columns only the server writes: the owner, taken from the session, and the soft-delete tombstone. */
+/**
+ * Columns only the server decides: the owner, taken from the session, the soft-delete tombstone,
+ * the field versions and the natural key. The client may keep its own copy of `versions` and
+ * `natural_key` until the server's arrives.
+ */
 export const serverOwned = {
-  notes: ["user_id", "deleted_at"],
+  notes: ["user_id", "deleted_at", "versions"],
+  words: ["user_id", "deleted_at", "versions", "natural_key"],
+  imports: ["user_id", "deleted_at", "versions"],
+  settings: ["user_id", "deleted_at", "versions"],
+  aliases: ["user_id", "survivor_id"],
 } as const satisfies Record<SyncedTableName, readonly string[]>;
+
+/** The tables a client writes to. */
+export type WritableTableName = {
+  [Table in SyncedTableName]: (typeof clientWritable)[Table] extends readonly []
+    ? never
+    : Table;
+}[SyncedTableName];

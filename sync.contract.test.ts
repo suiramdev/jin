@@ -45,7 +45,7 @@ describe("the backend config covers every synced table", () => {
     test(`${table.name}: it is in the powersync publication`, () => {
       expect(migrations).toMatch(
         new RegExp(
-          `CREATE PUBLICATION powersync FOR TABLE [^;]*\\b${table.name}\\b`,
+          `(?:CREATE PUBLICATION powersync FOR|ALTER PUBLICATION powersync ADD) TABLE [^;]*\\b${table.name}\\b`,
           "u"
         )
       );

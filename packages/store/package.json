@@ -14,7 +14,9 @@
     "./reference": {
       "browser": "./src/reference/index.web.ts",
       "default": "./src/reference/index.ts"
-    }
+    },
+    "./words": "./src/words.ts",
+    "./write": "./src/write.ts"
   },
   "scripts": {
     "build": "powersync-web copy-assets --output ../../apps/app/public && bun build ./src/reference/web/worker.ts --outfile ../../apps/app/public/reference/worker.js --target browser --format esm --minify && cp node_modules/@sqlite.org/sqlite-wasm/dist/sqlite3.wasm ../../apps/app/public/reference/sqlite3.wasm",
@@ -23,11 +25,13 @@
   },
   "dependencies": {
     "@jin/api": "workspace:*",
+    "@jin/core": "workspace:*",
     "@jin/sync": "workspace:*",
     "@powersync/common": "catalog:",
     "@sqlite.org/sqlite-wasm": "3.55.0-build1",
     "temporal-polyfill": "^1.0.9",
-    "uuidv7": "^1.2.1"
+    "uuidv7": "^1.2.1",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@jin/config": "workspace:*",
@@ -38,8 +42,7 @@
     "@powersync/web": "2.7.2",
     "@types/bun": "catalog:",
     "tsx": "^4.21.0",
-    "typescript": "^6.0.3",
-    "zod": "catalog:"
+    "typescript": "^6.0.3"
   },
   "peerDependencies": {
     "@op-engineering/op-sqlite": "*",

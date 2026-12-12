@@ -1,0 +1,11 @@
+/// A merged duplicate: `id` is the merged row's id. Its fields mirror `aliases` in packages/sync.
+model Alias {
+  id         String @id @db.Uuid
+  userId     String @map("user_id")
+  survivorId String @map("survivor_id") @db.Uuid
+  user       User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([survivorId])
+  @@map("aliases")
+}
