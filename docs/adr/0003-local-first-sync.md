@@ -91,7 +91,7 @@ The PowerSync database cannot open arbitrary files, so reference data has its ow
 | Same field edited on two devices | Last writer wins per **field**, by HLC. Fixing the pinyin on one device and the meaning on another keeps both edits. |
 | Reviews of the same item on two devices | Both are kept (`insert … on conflict do nothing`). Review rows are never updated or moved. The merged log is replayed to recompute FSRS state; ts-fsrs can reschedule from a review history. |
 | Delete on one device, edit on another | Deletes are row-level and win. The server never purges a deleted row while the account exists, so a late edit from a device that was offline for months finds the tombstone and is dropped. Restoring is an explicit "restore" action, never a side effect of an edit. Deleting an item keeps its reviews as history. |
-| Same word added on two devices | The handler checks the natural key (kind, normalised characters) under the per-user lock. The row with the lowest UUIDv7 survives. The other becomes an `alias(fromId → survivorId)` row, which syncs to every device. Reads and FSRS replay resolve item ids through aliases, so reviews never move. The server decides alone, so all devices agree. |
+| Same word added on two devices | The handler checks the natural key (kind, normalised characters, normalised reading) under the per-user lock. The row with the lowest UUIDv7 survives. The other becomes an `alias(fromId → survivorId)` row, which syncs to every device. Reads and FSRS replay resolve item ids through aliases, so reviews never move. The server decides alone, so all devices agree. The reading is numbered pinyin in lower case without spaces, so 長 cháng and 長 zhǎng, or 東西 dōngxī and dōngxi, stay two items. |
 
 ### Migrations
 

@@ -1,6 +1,6 @@
 # jin (进) — Product
 
-Status: discovery done for the feature set (2026-12-11). Content model changed on 2026-12-12: no lessons, one vocabulary bank. UX/UI and tech choice come next.
+Status: discovery done for the feature set (2026-12-11). Content model changed on 2026-12-12: one flat vocabulary bank, words are not grouped. UX/UI and tech choice come next.
 
 ## Vision
 
@@ -25,7 +25,7 @@ Public app for any learner. Open source or closed and paid: undecided.
 
 ## Principles
 
-1. **Bring your own course.** The learner imports knowledge: notes, drafts, sentences, word lists, teacher PDFs, textbook photos, anything vocabulary can be extracted from. The vocabulary goes into one flat bank, and that bank is the content. There are no lessons.
+1. **Bring your own course.** The learner imports knowledge: notes, drafts, sentences, word lists, teacher PDFs, textbook photos, anything vocabulary can be extracted from. The vocabulary goes into one flat bank, and that bank is the content.
 2. **Capture in a minute.** Import beats typing; AI extracts, the learner validates. A single word takes seconds, from anywhere in the app.
 3. **Known words only, plus one.** Generated material uses known vocabulary and grammar, with at most one new word (i+1).
 4. **Skills, not just words.** Each word is tracked separately for meaning, sound/tone and writing.
@@ -41,7 +41,8 @@ Public app for any learner. Open source or closed and paid: undecided.
 - **Profile & settings**: script (Traditional default / Simplified), romanisation (pinyin default / zhuyin), UI and meaning language, daily goal, reminder time.
 
 ### Content (the learner's vocabulary)
-- **Vocabulary bank**: one flat bank of the learner's words, with no grouping by lesson, source or tag. Browse, search, edit and delete words; each word shows where it came from (import, manual entry, practice suggestion). Past imports show as a history list. The app tab is "Vocabulary".
+- **Vocabulary bank**: one flat bank of the learner's words, with no grouping by source, tag or folder. Browse, search, edit and delete words; each word shows where it came from (import, manual entry, practice suggestion). Past imports show as a history list. The app tab is "Vocabulary".
+- **Words with several readings**: a word is its characters plus its reading, so 長 cháng (long) and 長 zhǎng (to grow) are two words, each with its own reviews. The reading comes from the dictionary and the context of the import, never from a per-character conversion; an ambiguous reading is flagged in review. Duplicates are checked on characters and reading. Practice uses the stored reading (tones, audio), and shows the pinyin when the bank holds the same characters with two readings. A word whose Taiwan and mainland readings differ (垃圾 lèsè / lājī) is one word, stored in its Taiwan reading.
 - **Quick add (manual entry)**: from anywhere in the app, in seconds. Type characters or pinyin; the dictionary suggests word, pinyin and meaning. Words already in the bank are detected.
 - **Knowledge import**: the learner imports anything vocabulary can be extracted from (notes, drafts, sentences, word lists, teacher PDFs, textbook photos); AI extracts the vocabulary. Inputs:
   - **Text**: paste or write text.
@@ -65,14 +66,14 @@ Public app for any learner. Open source or closed and paid: undecided.
 - **Pronunciation with automatic scoring**: only if scoring is reliable; otherwise the feature is dropped. Gated by a spike: on-device tone scoring from pitch contour, syllable check with speech recognition (on-device models such as Parakeet or Whisper, or cloud).
 
 ### Practice & habit
-- **Free practice home**: due reviews first, then exercise types. Exercises (flashcards, multiple choice and the others above) are generated from the whole vocabulary bank, with no lesson filter. Quick add is reachable from here.
+- **Free practice home**: due reviews first, then exercise types. Exercises (flashcards, multiple choice and the others above) are generated from the whole vocabulary bank, with no filter by group or source. Quick add is reachable from here.
 - **Reminders**: notifications for due reviews and the streak.
 - **Streak**.
 - **Progress per word and for the whole vocabulary**: what is known, learning or new, per skill.
 
 ### Later (v2+)
 - Starter content (TOCFL lists by level) for cold start and self-learners.
-- Sharing with classmates (#28), to rethink now that there are no lessons to share.
+- Sharing words, or the whole vocabulary, with classmates.
 - Guided learning path / daily session.
 - More gamification (XP, leagues).
 - Android.
@@ -103,9 +104,9 @@ Out (v2+): starter content, sharing with classmates, guided path, XP/leagues, An
 
 ## Discovery log (2026-12-11)
 
-- R1: beginner at lesson 3; notes are handwritten notebooks, textbook pages, teacher PDFs; 5-10 min/day, adjustable; likes gamification, left Duolingo for no Traditional and no link to class; TOCFL/HSK later, speaking and reading first.
+- R1: beginner, three classes in; notes are handwritten notebooks, textbook pages, teacher PDFs; 5-10 min/day, adjustable; likes gamification, left Duolingo for no Traditional and no link to class; TOCFL/HSK later, speaking and reading first.
 - R2: public app for anyone, Duolingo-like and general; open source or paid; Taiwan Mandarin; handwriting wanted; streak only to start.
 - R3: starter content and class sharing in v2; pinyin + Traditional default, others where feasible; handwriting via canvas only; AI welcome if cost/perf is reasonable.
 - R4: pronunciation only with automatic scoring; extraction always reviewed; web alongside mobile; free practice first with notification reminders; i+1 generation at the learner's level.
 - R5: spike for pronunciation (consider on-device models like Parakeet); no UX/UI for now, features only; backend/frontend split with auth, plus an all-in-one mode; local-first; create issues for every feature.
-- 2026-12-12: no lessons. One flat vocabulary bank; imports are knowledge (notes, drafts, sentences, word lists, PDFs, photos) that vocabulary is extracted from, and show only as a history list. Quick add from anywhere. Exercises draw on the whole bank. The "Lessons" tab becomes "Vocabulary".
+- 2026-12-12: words are not grouped. One flat vocabulary bank; imports are knowledge (notes, drafts, sentences, word lists, PDFs, photos) that vocabulary is extracted from, and show only as a history list. Quick add from anywhere. Exercises draw on the whole bank. The app tab becomes "Vocabulary". A word is its characters plus its reading.
