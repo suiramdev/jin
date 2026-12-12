@@ -22,6 +22,7 @@ const manifest = {
   version: hash.slice(0, 16),
   bytes: bytes.byteLength,
   sha256: hash,
+  integrity: `sha256-${Buffer.from(hash, "hex").toString("base64")}`,
 };
 
 await mkdir(outDir, { recursive: true });

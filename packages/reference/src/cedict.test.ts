@@ -62,7 +62,7 @@ describe("parseLine", () => {
 });
 
 describe("mergeReadings", () => {
-  test("keeps one entry per reading, merging a proper noun into the word", () => {
+  test("keeps one entry per reading, merging a proper noun after the word", () => {
     const merged = mergeReadings([
       entry("亞 亚 [Ya4] /Asia/Asian/Taiwan pr. [Ya3]/"),
       entry("亞 亚 [ya4] /second/next to/Taiwan pr. [ya3]/"),
@@ -82,7 +82,7 @@ describe("mergeReadings", () => {
         traditional: "亞",
         reading: "ya3",
         mainland: "ya4",
-        meanings: ["Asia", "Asian", "second", "next to"],
+        meanings: ["second", "next to", "Asia", "Asian"],
       },
       {
         traditional: "長",

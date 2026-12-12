@@ -99,6 +99,14 @@ describe("searchDictionary by pinyin", () => {
     expect(await headwords("dianhua3")).toEqual([]);
   });
 
+  test("a tone belongs to its own syllable: xian1 is not Xī'ān", async () => {
+    expect(await headwords("xian1")).not.toContain("西安 Xī'ān");
+
+    expect(await headwords("xi1an1")).toContain("西安 Xī'ān");
+
+    expect(await headwords("Xī'ān")).toContain("西安 Xī'ān");
+  });
+
   test("finds a word by its mainland reading too, and shows the Taiwan one", async () => {
     const [found] = await searchDictionary(db, "laji");
 

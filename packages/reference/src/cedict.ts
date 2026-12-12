@@ -103,8 +103,8 @@ const mergeInto = (kept: CedictEntry, entry: CedictEntry) => {
   return {
     ...first,
     mainland: first.mainland ?? second.mainland,
-    meanings: [...new Set([...kept.meanings, ...entry.meanings])],
-    classifiers: unique([...kept.classifiers, ...entry.classifiers], (item) =>
+    meanings: [...new Set([...first.meanings, ...second.meanings])],
+    classifiers: unique([...first.classifiers, ...second.classifiers], (item) =>
       JSON.stringify(item)
     ),
   };

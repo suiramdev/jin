@@ -42,7 +42,7 @@ export interface BuildSource {
   url: string;
 }
 
-const codePointOrder = (left: string, right: string) => {
+const codeUnitOrder = (left: string, right: string) => {
   if (left === right) {
     return 0;
   }
@@ -51,9 +51,9 @@ const codePointOrder = (left: string, right: string) => {
 };
 
 const byHeadword = (left: CedictEntry, right: CedictEntry) =>
-  codePointOrder(left.traditional, right.traditional) ||
-  codePointOrder(left.simplified, right.simplified) ||
-  codePointOrder(left.reading, right.reading);
+  codeUnitOrder(left.traditional, right.traditional) ||
+  codeUnitOrder(left.simplified, right.simplified) ||
+  codeUnitOrder(left.reading, right.reading);
 
 const parse = (text: string) => {
   const lines = text.split(/\r?\n/u);

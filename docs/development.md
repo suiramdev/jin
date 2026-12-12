@@ -140,7 +140,7 @@ Reference data is read-only SQLite behind the `ReferenceDb` port (`packages/stor
 
 1. Reads CC-CEDICT from a dated Internet Archive copy of MDBG's export (MDBG's own URL always serves the latest) and checks its SHA-256, both pinned in `packages/reference/src/source.ts`. The download is cached in `packages/reference/.cache`.
 2. Keeps one entry per characters and reading (長 cháng, 長 zhǎng). A gloss that is exactly `Taiwan pr. [...]` makes that the entry's reading, and CC-CEDICT's own the mainland one (垃圾 lèsè, mainland lājī), as `docs/product.md` asks. A capitalised line for a proper noun merges into the lower-case one. `CL:` glosses become classifiers.
-3. Writes the database with the SQLite WASM build the web app reads it with, sorted by code point, so the same source gives the same bytes on any machine. It prints the entry count, the size and the SHA-256, and writes `reference.json` (version and hash) and a gzipped copy.
+3. Writes the database with the SQLite WASM build the web app reads it with, in a fixed order, so the same source gives the same bytes on any machine. It prints the entry count, the size and the SHA-256, and writes `reference.json` (version and hash) and a gzipped copy.
 4. Copies the three files to `apps/app/public/reference/`.
 
 To update CC-CEDICT, pick a newer Internet Archive snapshot of the MDBG URL and change the URL and hash in `source.ts`. CI builds the database twice and fails if the bytes differ.
@@ -159,8 +159,8 @@ Results come exact first (the characters or reading, then a meaning that is exac
 
 ### On the device
 
-- iOS: op-sqlite. The `expo-asset` plugin in `app.json` puts `reference.db` in the app bundle, and `openReferenceDb()` opens it there, read-only, so an app update always brings its own data. Build the reference data (`bun run build`, or `bun run dev`, which builds dependencies first) before building the iOS app. FTS5 is enabled by `"op-sqlite": { "fts5": true }` in the root `package.json`, which is the file op-sqlite's podspec finds from `node_modules`. `openReferenceDb()` checks `PRAGMA compile_options` and throws if FTS5 is missing. A root contract test checks the podspec reads that file.
-- Web: the official SQLite WASM build on `opfs-sahpool`, in a worker that `packages/store`'s `build` writes to `apps/app/public/reference/`. On each start the owning worker reads `reference.json`; when its version is not in OPFS yet, it downloads `reference.db`, checks its SHA-256, imports it (`importDb`) and deletes older versions. Offline, it opens the version it has. nginx serves the gzipped copy. The worker takes a Web Lock before it opens the pool, so the lock and the OPFS handles are released together. If it cannot open the pool, it lets the lock go and queues for it again. Other tabs send queries over a BroadcastChannel, with request ids, a timeout and resends, so a query in flight during a handover reaches the next owner.
+- iOS: op-sqlite. The `expo-asset` plugin in `app.json` puts `reference.db` in the app bundle, and `openReferenceDb()` opens it there, read-only, so an app update always brings its own data. Build the reference data (`bun run build` in `packages/reference`, or `bun run dev`, which builds dependencies first) before `expo prebuild` or an iOS build: the plugin fails when the file is missing. FTS5 is enabled by `"op-sqlite": { "fts5": true }` in the root `package.json`, which is the file op-sqlite's podspec finds from `node_modules`. `openReferenceDb()` checks `PRAGMA compile_options` and throws if FTS5 is missing. A root contract test checks the podspec reads that file.
+- Web: the official SQLite WASM build on `opfs-sahpool`, in a worker that `packages/store`'s `build` writes to `apps/app/public/reference/`. On each start the owning worker reads `reference.json`; when its version is not in OPFS yet, it downloads `reference.db` (`fetch` checks it against the manifest's `integrity` hash), imports it (`importDb`) and deletes older versions. Offline, or when the download fails, it opens the version it has; a failed download is tried again after a minute. nginx serves the gzipped copy. The worker takes a Web Lock before it opens the pool, so the lock and the OPFS handles are released together. If it cannot open the pool, it lets the lock go and queues for it again. Other tabs send queries over a BroadcastChannel, with request ids, a timeout and resends, so a query in flight during a handover reaches the next owner.
 
 ### Licence
 
@@ -172,7 +172,7 @@ CC-CEDICT is © MDBG and its contributors, under [CC BY-SA 4.0](https://creative
 
 - Precached: `index.html`, the JS bundles, and the PowerSync and SQLite workers and WASM files. The app boots offline after its first visit.
 - `canvaskit.wasm` is not precached. The worker fetches it into its own cache after it activates, for the handwriting screen.
-- Reference data is not precached: it is imported into OPFS (ADR 0003). Only its small `reference.json` manifest is, so the version matches the app.
+- Reference data is not precached: it is imported into OPFS (ADR 0003), and its manifest is read from the network so it always names the file the server has.
 - Updates: a new worker installs in the background and waits. The app shows "Update ready"; it switches when the learner accepts, or on the next launch. nginx serves `service-worker.js` with `Cache-Control: no-cache`.
 
 The worker is registered in production builds only, not under Metro.

@@ -25,8 +25,12 @@ const STORED = /^\/reference-[0-9a-f]+\.sqlite3$/u;
 
 const Manifest = z.object({
   version: z.string().regex(/^[0-9a-f]+$/u),
-  sha256: z.string(),
+  integrity: z.string(),
 });
+
+const DOWNLOAD_RETRY_MS = 60_000;
+
+let lastFailedDownload = Number.NEGATIVE_INFINITY;
 
 const latestManifest = async () => {
   try {
@@ -38,43 +42,64 @@ const latestManifest = async () => {
   }
 };
 
-const download = async (sha256: string) => {
-  const response = await fetch(`/reference/${REFERENCE_FILE}`, {
-    cache: "no-cache",
-  });
-
-  if (!response.ok) {
-    throw new MissingReferenceDataError(response.url);
-  }
-
-  const bytes = await response.arrayBuffer();
-
-  const actual = new Uint8Array(
-    await crypto.subtle.digest("SHA-256", bytes)
-  ).toHex();
-
-  if (actual !== sha256) {
+const download = async (integrity: string) => {
+  if (performance.now() - lastFailedDownload < DOWNLOAD_RETRY_MS) {
     throw new Error(
-      `The reference database download is damaged: expected sha256 ${sha256}, got ${actual}.`
+      "The reference database download failed recently; it is tried again in a minute."
     );
   }
 
-  return bytes;
+  try {
+    const response = await fetch(`/reference/${REFERENCE_FILE}`, {
+      cache: "no-cache",
+      integrity,
+    });
+
+    if (!response.ok) {
+      throw new MissingReferenceDataError(response.url);
+    }
+
+    return await response.arrayBuffer();
+  } catch (error) {
+    lastFailedDownload = performance.now();
+
+    throw error;
+  }
+};
+
+const importLatest = async (pool: SAHPoolUtil, stored: string[]) => {
+  const manifest = await latestManifest();
+
+  if (!manifest) {
+    return stored[0];
+  }
+
+  const name = `/reference-${manifest.version}.sqlite3`;
+
+  if (stored.includes(name)) {
+    return name;
+  }
+
+  try {
+    await pool.importDb(name, await download(manifest.integrity));
+
+    return name;
+  } catch (error) {
+    if (stored[0] === undefined) {
+      throw error;
+    }
+
+    return stored[0];
+  }
 };
 
 const importedFile = async (pool: SAHPoolUtil) => {
-  const stored = pool.getFileNames().filter((name) => STORED.test(name));
+  const stored = pool.getFileNames().filter((file) => STORED.test(file));
 
-  const manifest = await latestManifest();
-
-  const name = manifest ? `/reference-${manifest.version}.sqlite3` : stored[0];
+  const name = await importLatest(pool, stored);
 
   if (name === undefined) {
     throw new MissingReferenceDataError(MANIFEST_URL);
-  }
-
-  if (manifest && !stored.includes(name)) {
-    await pool.importDb(name, await download(manifest.sha256));
   }
 
   for (const old of pool.getFileNames().filter((file) => file !== name)) {
@@ -84,11 +109,7 @@ const importedFile = async (pool: SAHPoolUtil) => {
   return name;
 };
 
-const open = async () => {
-  const sqlite = await sqlite3;
-
-  const pool = await sqlite.installOpfsSAHPoolVfs(poolOptions);
-
+const openFrom = async (pool: SAHPoolUtil) => {
   const db = new pool.OpfsSAHPoolDb(await importedFile(pool));
 
   db.exec("PRAGMA query_only = 1");
@@ -111,6 +132,24 @@ const open = async () => {
       pool.pauseVfs();
     },
   } satisfies OpenedDb;
+};
+
+const open = async () => {
+  const sqlite = await sqlite3;
+
+  const pool = await sqlite.installOpfsSAHPoolVfs(poolOptions);
+
+  if (pool.isPaused()) {
+    await pool.unpauseVfs();
+  }
+
+  try {
+    return await openFrom(pool);
+  } catch (error) {
+    pool.pauseVfs();
+
+    throw error;
+  }
 };
 
 const channel: ChannelLike = new BroadcastChannel(REFERENCE_CHANNEL);

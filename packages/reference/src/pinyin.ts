@@ -139,21 +139,33 @@ const ANY_TONE: Record<string, string> = {
   ü: "üǖǘǚǜ",
 };
 
-const globClass = (char: string) => {
+const VOWEL_CLUSTER = /[aeiouüāáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ]+/gu;
+
+const anyTone = (char: string) => {
+  const any = ANY_TONE[char];
+
+  return any ? `[${any}]` : char;
+};
+
+const asTyped = (char: string) => {
   const tone = TONE_OF.get(char);
-  const vowel = UNMARKED.get(char);
 
-  if (tone === undefined || vowel === undefined) {
-    const any = ANY_TONE[char];
-
-    return any ? `[${any}]` : char;
+  if ((UNMARKED.get(char) ?? char) !== "u") {
+    return char;
   }
 
-  if (vowel === "u") {
-    return `[${char}${MARKS.ü?.[tone - 1] ?? ""}]`;
-  }
+  return tone === undefined ? "[uü]" : `[${char}${MARKS.ü?.[tone - 1] ?? ""}]`;
+};
 
-  return char;
+const tonePattern = (spelled: string) => {
+  const pattern = spelled.replaceAll(VOWEL_CLUSTER, (cluster) => {
+    const chars = [...cluster];
+    const toned = chars.some((char) => TONE_OF.has(char));
+
+    return chars.map(toned ? asTyped : anyTone).join("");
+  });
+
+  return `${pattern}*`;
 };
 
 const TONED_RUN = /[a-zü:]+[1-5]/gu;
@@ -168,8 +180,8 @@ export interface PinyinQuery {
 
 /**
  * Reads what the learner typed as pinyin: "dian", "diàn", "dian4", "dian4hua" or "lv". A tone number
- * marks the syllable before it; a syllable without a tone matches every tone. Returns null for input
- * that cannot be pinyin.
+ * marks the syllable before it, so "xian1" is xiān, never Xī'ān; a syllable without a tone matches
+ * every tone. Returns null for input that cannot be pinyin.
  */
 export const parsePinyinQuery = (input: string) => {
   const text = input.normalize("NFC").toLowerCase().trim();
@@ -196,6 +208,6 @@ export const parsePinyinQuery = (input: string) => {
 
   return {
     key,
-    tones: hasTone ? `${[...spelled].map(globClass).join("")}*` : null,
+    tones: hasTone ? tonePattern(spelled) : null,
   };
 };
