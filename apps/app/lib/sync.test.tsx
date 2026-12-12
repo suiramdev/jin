@@ -31,12 +31,14 @@ const openingDatabase = (logger: PowerSyncLogger) => {
 
   const close = mock(waitForReady);
 
+  const abandon = mock();
+
   const database: Pick<
     CommonPowerSyncDatabase,
     "waitForReady" | "disconnect" | "close"
   > = { waitForReady, disconnect: () => Promise.resolve(), close };
 
-  return { logger, ready, close, database };
+  return { logger, ready, close, abandon, database };
 };
 
 let opened: ReturnType<typeof openingDatabase>[] = [];
@@ -47,7 +49,10 @@ const open = (_accountId: string, logger: PowerSyncLogger) => {
   opened.push(opening);
 
   // SAFETY: SyncProvider only calls waitForReady, disconnect and close; the children never query it.
-  return opening.database as CommonPowerSyncDatabase;
+  return {
+    database: opening.database as CommonPowerSyncDatabase,
+    abandon: opening.abandon,
+  };
 };
 
 const opening = (index: number) => {
@@ -140,7 +145,7 @@ describe("SyncProvider", () => {
     expect(opened).toHaveLength(1);
   });
 
-  test("waits again on a database still opening when the learner retries", async () => {
+  test("abandons a hung open and starts a new one when the learner retries", async () => {
     await show();
 
     await wait(OPEN_TIMEOUT_MS);
@@ -149,7 +154,13 @@ describe("SyncProvider", () => {
 
     expect(shown()).toBe("Opening");
 
-    expect(opened).toHaveLength(1);
+    expect(opened).toHaveLength(2);
+
+    expect(opening(0).abandon).toHaveBeenCalledTimes(1);
+
+    await act(() => opening(0).ready.resolve(null));
+
+    expect(shown()).toBe("Opening");
 
     await wait(OPEN_TIMEOUT_MS - 1);
 
@@ -192,14 +203,26 @@ describe("SyncProvider", () => {
 
     expect(opened).toHaveLength(2);
 
-    expect(opening(0).close).toHaveBeenCalledTimes(1);
+    expect(opening(0).abandon).toHaveBeenCalledTimes(1);
 
     await act(() => opening(1).ready.resolve(null));
 
     expect(shown()).toBe("Words");
   });
 
-  test("clears the open timer when the learner leaves", async () => {
+  test("closes an open database when the learner leaves", async () => {
+    await show();
+
+    await act(() => opening(0).ready.resolve(null));
+
+    await act(() => root.render(<p>Signed out</p>));
+
+    expect(opening(0).close).toHaveBeenCalledTimes(1);
+
+    expect(opening(0).abandon).not.toHaveBeenCalled();
+  });
+
+  test("abandons the open and clears its timer when the learner leaves", async () => {
     const started = spyOn(globalThis, "setTimeout");
     const cleared = spyOn(globalThis, "clearTimeout");
 
@@ -216,5 +239,7 @@ describe("SyncProvider", () => {
     expect(cleared).toHaveBeenCalledWith(
       started.mock.results[openTimer]?.value
     );
+
+    expect(opening(0).abandon).toHaveBeenCalledTimes(1);
   });
 });

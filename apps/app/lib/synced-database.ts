@@ -12,7 +12,7 @@ export const openSyncedDatabase = (
   accountId: string,
   logger: PowerSyncLogger
 ) => {
-  const database = openDatabase(accountId, logger);
+  const opening = openDatabase(accountId, logger);
 
   const connector = new Connector({
     upload: api.sync.upload,
@@ -22,7 +22,7 @@ export const openSyncedDatabase = (
 
   const connect = async () => {
     try {
-      await database.connect(connector);
+      await opening.database.connect(connector);
     } catch (error) {
       logger.log({
         level: LogLevels.error,
@@ -34,5 +34,5 @@ export const openSyncedDatabase = (
 
   void connect();
 
-  return database;
+  return opening;
 };

@@ -11,38 +11,42 @@ const OPEN_TIMEOUT_MS = 15_000;
 
 const consoleLogger = createConsoleLogger();
 
+/** A database being opened, and how to give up on it before it is ready. */
+export interface Opening {
+  database: CommonPowerSyncDatabase;
+  abandon: () => void;
+}
+
 type Outcome =
   | { status: "ready"; database: CommonPowerSyncDatabase }
-  | { status: "stalled" }
-  | { status: "broken" };
+  | { status: "failed" };
 
 type Settled = { accountId: string; generation: number } & Outcome;
 
 const settle =
-  (accountId: string, generation: number, outcome: Outcome | null) =>
+  (accountId: string, generation: number, outcome: Outcome) =>
   (settled: Settled | null) => {
     const unchanged =
       settled?.accountId === accountId &&
       settled.generation === generation &&
-      (settled.status !== "stalled" || outcome?.status === "stalled");
+      (settled.status === "ready" || outcome.status === "failed");
 
     if (unchanged) {
       return settled;
     }
 
-    return outcome && { accountId, generation, ...outcome };
+    return { accountId, generation, ...outcome };
   };
 
 /**
- * Opens this account's database with `open` and keeps it syncing for as long as the account is signed in. The
- * database opens in an effect, not during render: `opening` shows until it is ready, and `failed`
- * when it errors, logs an error or does not open within 15 s. A database that opens after that
- * still lets the learner in. Try again reopens a database whose open failed, and waits again on one
- * still opening: PowerSync cannot close a database before it is ready, so a new one would leave the
- * hung worker behind. Signing out keeps the account's database, and its upload queue, on the device
- * (ADR 0003). The sync stream is stopped before the database closes, so a session revoked mid-sync
- * never leaves the sync worker talking to a closed database. In development the database is on
- * `globalThis.jinPowerSync`, so the console and browser checks can read sync state.
+ * Opens this account's database with `open`, a stable function, and keeps it syncing for as long
+ * as the account is signed in. `opening` shows until the database is ready, and `failed` when its
+ * open errors, PowerSync logs an error or it does not open within 15 s; a database that opens after
+ * that still lets the learner in. Try again abandons the open and starts a new one. Signing out
+ * keeps the account's database, and its upload queue, on the device (ADR 0003). The sync stream is
+ * stopped before the database closes, so a session revoked mid-sync never leaves the sync worker
+ * talking to a closed database. In development the database is on `globalThis.jinPowerSync`, so
+ * the console and browser checks can read sync state.
  */
 export const SyncProvider = ({
   accountId,
@@ -52,7 +56,7 @@ export const SyncProvider = ({
   children,
 }: {
   accountId: string;
-  open: (accountId: string, logger: PowerSyncLogger) => CommonPowerSyncDatabase;
+  open: (accountId: string, logger: PowerSyncLogger) => Opening;
   opening: ReactNode;
   failed: ComponentType<{ onRetry: () => void }>;
   children: ReactNode;
@@ -70,6 +74,8 @@ export const SyncProvider = ({
   useEffect(() => {
     const closing = new AbortController();
 
+    let ready = false;
+
     const move = (outcome: Outcome) => {
       if (!closing.signal.aborted) {
         setSettled(settle(accountId, generation, outcome));
@@ -81,12 +87,12 @@ export const SyncProvider = ({
         consoleLogger.log(record);
 
         if (record.level >= LogLevels.error) {
-          move({ status: "stalled" });
+          move({ status: "failed" });
         }
       },
     };
 
-    const database = open(accountId, logger);
+    const { database, abandon } = open(accountId, logger);
 
     if (__DEV__) {
       Object.assign(globalThis, { jinPowerSync: database });
@@ -96,6 +102,8 @@ export const SyncProvider = ({
       try {
         await database.waitForReady();
 
+        ready = true;
+
         move({ status: "ready", database });
       } catch (error) {
         logger.log({
@@ -103,8 +111,6 @@ export const SyncProvider = ({
           message: "The local database did not open",
           error,
         });
-
-        move({ status: "broken" });
       }
     };
 
@@ -127,7 +133,11 @@ export const SyncProvider = ({
     return () => {
       closing.abort();
 
-      void close();
+      if (ready) {
+        void close();
+      } else {
+        abandon();
+      }
     };
   }, [accountId, generation, open]);
 
@@ -137,20 +147,14 @@ export const SyncProvider = ({
     }
 
     const timer = setTimeout(
-      () => setSettled(settle(accountId, generation, { status: "stalled" })),
+      () => setSettled(settle(accountId, generation, { status: "failed" })),
       OPEN_TIMEOUT_MS
     );
 
     return () => clearTimeout(timer);
   }, [waiting, accountId, generation]);
 
-  const retry = () => {
-    if (current?.status === "broken") {
-      setGeneration((count) => count + 1);
-    } else {
-      setSettled(settle(accountId, generation, null));
-    }
-  };
+  const retry = () => setGeneration((count) => count + 1);
 
   if (current?.status === "ready") {
     return (
