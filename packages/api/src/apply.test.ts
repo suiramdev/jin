@@ -8,6 +8,7 @@ import type { Fields } from "@jin/sync/types";
 
 import { applyWrite } from "./apply";
 import type { Rows, Write } from "./apply";
+import { applyOps } from "./upload";
 
 interface Stored {
   userId: string;
@@ -144,8 +145,21 @@ const writeWord = (
   rows: Rows,
   id: string,
   write: Write,
-  { hlc = hlcOn("phone"), userId = learner } = {}
-) => applyWrite(rows, { userId, table: "words", id, hlc, write });
+  {
+    hlc = hlcOn("phone"),
+    userId = learner,
+    now = 0,
+    serverStamped = false,
+  } = {}
+) =>
+  applyWrite(rows, {
+    userId,
+    table: "words",
+    id,
+    hlc: serverStamped ? undefined : hlc,
+    now,
+    write,
+  });
 
 describe("applyWrite", () => {
   test("edits of different fields on two devices both survive", async () => {
@@ -320,6 +334,23 @@ describe("applyWrite", () => {
     expect(store.live("words")).toHaveLength(2);
   });
 
+  test("a write with no HLC lands after every version the row holds, whatever the server's clock", async () => {
+    const store = memoryRows();
+
+    await writeWord(store.rows, first, put(word("長", "cháng", "long")), {
+      hlc: nextHlc({ now: 9_000_000_000_000, node: "phone", after: undefined }),
+    });
+
+    expect(
+      await writeWord(store.rows, first, patch({ meaning: "length" }), {
+        serverStamped: true,
+        now: 1,
+      })
+    ).toBe(true);
+
+    expect(store.live("words")).toMatchObject([{ meaning: "length" }]);
+  });
+
   test("a patch for a row the server never saw writes nothing", async () => {
     const store = memoryRows();
 
@@ -336,6 +367,7 @@ describe("applyWrite", () => {
       table: "settings",
       id: second,
       hlc: hlcOn("phone"),
+      now: 0,
       write: put({ daily_goal: 30 }),
     });
 
@@ -344,11 +376,64 @@ describe("applyWrite", () => {
       table: "settings",
       id: first,
       hlc: hlcOn("laptop"),
+      now: 0,
       write: put({ script: "simplified" }),
     });
 
     expect(store.live("settings")).toMatchObject([
       { id: first, daily_goal: 30, script: "simplified" },
     ]);
+  });
+
+  test("an HLC far ahead of the server's clock does not win later edits", async () => {
+    const store = memoryRows();
+
+    const future = nextHlc({
+      now: 9_000_000_000_000,
+      node: "x",
+      after: undefined,
+    });
+
+    const soon = nextHlc({
+      now: Date.now() + 1000,
+      node: "laptop",
+      after: undefined,
+    });
+
+    const outcome = await applyOps(store.rows, learner, [
+      {
+        op: "PUT",
+        table: "words",
+        id: first,
+        hlc: future,
+        data: word("茶", "chá", "tea"),
+      },
+      {
+        op: "PATCH",
+        table: "words",
+        id: first,
+        hlc: soon,
+        data: { meaning: "the drink" },
+      },
+    ]);
+
+    expect(outcome).toEqual({ applied: 2, rejected: [] });
+    expect(store.live("words")).toMatchObject([{ meaning: "the drink" }]);
+  });
+
+  test("ids are compared in lower case, as Postgres returns them", async () => {
+    const store = memoryRows();
+
+    await applyOps(store.rows, learner, [
+      { op: "PUT", table: "words", id: second, data: word("茶", "chá", "tea") },
+      {
+        op: "PUT",
+        table: "words",
+        id: first.toUpperCase(),
+        data: word("茶", "chá", "tea"),
+      },
+    ]);
+
+    expect(store.live("words")).toMatchObject([{ id: first }]);
   });
 });

@@ -88,6 +88,12 @@ describe("uploadQueued", () => {
     });
   });
 
+  test("metadata that is not an HLC is left out rather than blocking the queue", () => {
+    expect(
+      toUploadOp({ op: "DELETE", table: "words", id: "x", metadata: "{" }).hlc
+    ).toBeUndefined();
+  });
+
   test("a write's HLC travels from its metadata", () => {
     const hlc = "001765000000000-0000-phone";
 

@@ -41,10 +41,18 @@ export interface ConnectorOptions {
 
 const writeMetadata = z.object({ hlc: z.string().regex(HLC_PATTERN) });
 
+const parseJson = (text: string) => {
+  try {
+    const parsed: unknown = JSON.parse(text);
+
+    return parsed;
+  } catch {
+    return null;
+  }
+};
+
 const hlcOf = (metadata: string | undefined) =>
-  metadata === undefined
-    ? undefined
-    : writeMetadata.safeParse(JSON.parse(metadata)).data?.hlc;
+  writeMetadata.safeParse(parseJson(metadata ?? "null")).data?.hlc;
 
 /** Turns a queued PowerSync write into the server's upload op, with the HLC from its metadata. */
 export const toUploadOp = (entry: QueuedOp) => {

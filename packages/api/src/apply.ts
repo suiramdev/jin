@@ -1,4 +1,5 @@
 import type { WritableTableName } from "@jin/sync";
+import { latestHlc, nextHlc } from "@jin/sync/hlc";
 import { identityOf } from "@jin/sync/identity";
 import { mergeFields, stamp } from "@jin/sync/merge";
 import type { Versions } from "@jin/sync/merge";
@@ -97,6 +98,8 @@ const mergeDuplicate = async (
  *
  * - An id the server merged into another row is resolved through its alias first.
  * - Deletes are soft and win: a write to a deleted row, or to another learner's, is dropped.
+ * - A write with no HLC (queued by an app older than schema version 2, or stamped too far ahead of
+ *   the server's clock) is stamped by the server, after every version the row holds.
  * - A put inserts a new row. A put or patch on an existing row keeps, field by field, the value
  *   with the later HLC, so edits to different fields on two devices both survive.
  * - When a write leaves two live rows that are one record, the one with the lower UUIDv7 survives
@@ -111,12 +114,14 @@ export const applyWrite = async (
     table,
     id,
     hlc,
+    now,
     write,
   }: {
     userId: string;
     table: WritableTableName;
     id: string;
-    hlc: string;
+    hlc: string | undefined;
+    now: number;
     write: Write;
   }
 ) => {
@@ -127,6 +132,14 @@ export const applyWrite = async (
   if (existing && (existing.userId !== userId || existing.deleted)) {
     return false;
   }
+
+  const writeHlc =
+    hlc ??
+    nextHlc({
+      now,
+      node: "server",
+      after: latestHlc(Object.values(existing?.versions ?? {})),
+    });
 
   if (write.write === "delete") {
     if (existing) {
@@ -141,7 +154,7 @@ export const applyWrite = async (
       return false;
     }
 
-    const versions = stamp(write.fields, hlc);
+    const versions = stamp(write.fields, writeHlc);
 
     await rows.insert(table, {
       id: target,
@@ -164,7 +177,7 @@ export const applyWrite = async (
   const { changes, versions } = mergeFields(
     existing.versions,
     write.fields,
-    stamp(write.fields, hlc)
+    stamp(write.fields, writeHlc)
   );
 
   if (Object.keys(changes).length === 0) {

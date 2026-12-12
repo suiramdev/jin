@@ -5,7 +5,7 @@ import type { ContractRouterClient } from "@orpc/contract";
 import { z } from "zod";
 
 /** The maximum number of queued writes the client sends in one upload. */
-export const MAX_UPLOAD_OPS = 500;
+export const MAX_UPLOAD_OPS = 100;
 
 // SAFETY: syncedTables is a non-empty const list, which z.enum needs as a tuple.
 const tableNames = syncedTables.map((table) => table.name) as [

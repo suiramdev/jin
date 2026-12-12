@@ -119,11 +119,13 @@ export const postgresRows = (tx: Transaction) => {
     insert: async (table, { id, userId, columns, versions }) => {
       const entries = Object.entries(columns);
 
-      await tx.$executeRaw`INSERT INTO ${identifier(table)} (id, user_id, versions, ${join(
-        entries.map(([column]) => identifier(column))
-      )}) VALUES (${id}::uuid, ${userId}, ${JSON.stringify(versions)}::jsonb, ${join(
-        entries.map(([column, value]) => valueOf(table, column, value))
-      )})`;
+      await tx.$executeRaw`INSERT INTO ${identifier(table)} (${join([
+        raw("id, user_id, versions"),
+        ...entries.map(([column]) => identifier(column)),
+      ])}) VALUES (${join([
+        sql`${id}::uuid, ${userId}, ${JSON.stringify(versions)}::jsonb`,
+        ...entries.map(([column, value]) => valueOf(table, column, value)),
+      ])})`;
     },
 
     update: async (table, id, columns, versions) => {

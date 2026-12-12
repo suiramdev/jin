@@ -118,17 +118,17 @@ The synced tables are `words` (the vocabulary bank), `imports` (import history),
 
 - Writes go to the device's SQLite through PowerSync, with the helpers in `@jin/store/write` (or `@jin/store/words`). Offline, they wait in its upload queue.
 - Each write carries a hybrid logical clock (`@jin/sync/hlc`) in PowerSync's `_metadata`. The helper picks an HLC later than every version the row holds, so a device whose clock runs behind still writes after what it has seen. The row's `versions` column holds the HLC of the last write to each field.
-- The queue uploads to `sync.upload` (oRPC), which applies a batch in one transaction under a per-user advisory lock. `packages/api/src/apply.ts` holds the merge rules of ADR 0003:
+- The queue uploads to `sync.upload` (oRPC), which applies a batch in one transaction under a per-user advisory lock. `packages/api/src/apply.ts` holds the merge rules of ADR 0003, and `@jin/sync/identity` says which rows are one record:
   - Last writer wins per field, by HLC: edits to different fields on two devices both survive. Replaying a write changes nothing.
   - Deletes are soft and win: a later write to a deleted row is dropped.
   - Two live words with the same `natural_key` (characters and reading, normalised by `wordKey` in `@jin/core/word`, so `cháng` and `chang2` match) are one word. The lower UUIDv7 survives with both rows' fields merged by HLC; the other becomes a tombstone and an `aliases` row. Writes to a merged id reach the survivor. A learner's second `settings` row merges the same way.
-  - Writes queued before schema version 2 carry no HLC; the server stamps them on arrival.
+  - Writes queued before schema version 2 carry no HLC, and an HLC more than 5 minutes ahead of the server's clock is not trusted: the server stamps those writes after every version the row holds.
 - `applied` counts the writes that changed a row.
 - The upload accepts only the fields in `clientWritable` (`packages/sync`). Its validators are typed against that list, so a new client field fails the typecheck until `packages/api/src/upload.ts` validates it. Every synced field is in exactly one of `clientWritable` and `serverOwned`, which a test in `packages/sync` checks. The client keeps its own copy of the server-owned `versions` and `natural_key` until the server's arrives.
 - The app waits up to 15 s for the account's database to open. If it fails or times out (private browsing, a full disk), it shows Try again; Sign out stays in the header.
 - PowerSync replicates Postgres and streams each learner's rows back down. It checks a short-lived JWT that better-auth's `jwt` plugin issues, against `/api/auth/jwks`.
 
-To add a synced table: add it to `packages/sync` (with its `versions` column), add its model to `packages/db/prisma/schema`, write the migration, add it to the sync config and to the publication (`ALTER PUBLICATION powersync ADD TABLE`, in a migration), and add its validators to `packages/api/src/upload.ts`. If two of its rows can be the same record, give it an identity in `packages/api/src/apply.ts`. The tests fail until they agree.
+To add a synced table: add it to `packages/sync` (with its `versions` column), add its model to `packages/db/prisma/schema`, write the migration, add it to the sync config and to the publication (`ALTER PUBLICATION powersync ADD TABLE`, in a migration), and add its validators to `packages/api/src/upload.ts`. If two of its rows can be the same record, give it an identity in `@jin/sync/identity`. The tests fail until they agree.
 
 ## Reference data
 

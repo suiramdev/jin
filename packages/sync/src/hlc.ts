@@ -17,6 +17,9 @@ const parse = (hlc: string) => {
   return { wall: Number(wall), counter: Number.parseInt(counter, 36) };
 };
 
+/** The wall-clock milliseconds an HLC was written at. */
+export const wallOf = (hlc: string) => parse(hlc).wall;
+
 /** The latest of some HLCs, or undefined when there are none. */
 export const latestHlc = (hlcs: Iterable<string>) => {
   let latest: string | undefined;

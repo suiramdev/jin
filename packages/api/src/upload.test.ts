@@ -98,6 +98,12 @@ describe("planning an op", () => {
     expect(plan).toEqual({ outcome: "skip" });
   });
 
+  test("a settings put with every field at its default still creates the row", () => {
+    expect(planOp({ op: "PUT", table: "settings", id, data: {} }).outcome).toBe(
+      "apply"
+    );
+  });
+
   test("a settings put may carry only the fields it sets", () => {
     const plan = planOp({
       op: "PUT",

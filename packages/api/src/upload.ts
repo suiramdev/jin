@@ -9,7 +9,7 @@ import { WORD_ORIGINS } from "@jin/core/word";
 import type { Database } from "@jin/db";
 import { SCHEMA_VERSION } from "@jin/sync";
 import type { WritableTableName, clientWritable } from "@jin/sync";
-import { nextHlc } from "@jin/sync/hlc";
+import { wallOf } from "@jin/sync/hlc";
 import type { Fields } from "@jin/sync/types";
 import { Temporal } from "temporal-polyfill";
 import { z } from "zod";
@@ -25,6 +25,7 @@ const MAX_READING_LENGTH = 256;
 const MAX_MEANING_LENGTH = 2000;
 const MAX_TIME_ZONE_LENGTH = 64;
 const TRANSACTION_TIMEOUT_MS = 30_000;
+const MAX_CLOCK_DRIFT_MS = 5 * 60 * 1000;
 
 const timestamp = z.iso.datetime({ offset: true });
 
@@ -140,7 +141,7 @@ export const planOp = (op: UploadOp) => {
     } as const;
   }
 
-  if (Object.keys(parsed.data).length === 0) {
+  if (op.op === "PATCH" && Object.keys(parsed.data).length === 0) {
     return { outcome: "skip" } as const;
   }
 
@@ -157,12 +158,17 @@ export const planOp = (op: UploadOp) => {
 interface Outcome {
   applied: number;
   rejected: Rejection[];
-  lastHlc: string | undefined;
 }
 
+const trustedHlc = (hlc: string | undefined, now: number) =>
+  hlc !== undefined && wallOf(hlc) <= now + MAX_CLOCK_DRIFT_MS
+    ? hlc
+    : undefined;
+
 /**
- * Applies the ops in order and counts those that changed a row. An op queued before schema version
- * 2 carries no HLC, so the server stamps it on arrival, later than the op before it.
+ * Applies the ops in order and counts those that changed a row. An op with no HLC, or one too far
+ * ahead of the server's clock, is stamped by the server instead (`applyWrite`), so one device with
+ * a wrong clock cannot win every later edit.
  */
 export const applyOps = async (
   rows: Rows,
@@ -189,33 +195,26 @@ export const applyOps = async (
       return applyFrom(index + 1, outcome);
     }
 
-    const hlc =
-      op.hlc ??
-      nextHlc({
-        now: Temporal.Now.instant().epochMilliseconds,
-        node: "server",
-        after: outcome.lastHlc,
-      });
+    const now = Temporal.Now.instant().epochMilliseconds;
 
     const changed = await applyWrite(rows, {
       userId,
       table: plan.table,
-      id: op.id,
-      hlc,
+      id: op.id.toLowerCase(),
+      hlc: trustedHlc(op.hlc, now),
+      now,
       write: plan.write,
     });
 
     return applyFrom(index + 1, {
       ...outcome,
       applied: outcome.applied + (changed ? 1 : 0),
-      lastHlc: hlc,
     });
   };
 
   const { applied, rejected } = await applyFrom(0, {
     applied: 0,
     rejected: [],
-    lastHlc: undefined,
   });
 
   return { applied, rejected };

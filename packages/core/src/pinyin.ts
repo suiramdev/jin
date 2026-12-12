@@ -12,22 +12,26 @@ const SEPARATORS = new Set([" ", "'", "’", "-", "\t", "\n"]);
 const isVowel = (char: string | undefined) =>
   char !== undefined && "aeiouv".includes(char);
 
-const codaAt = (text: string, index: number) => {
+const codaAt = (
+  text: string,
+  index: number,
+  { bareEr }: { bareEr: boolean }
+) => {
   if (text.startsWith("ng", index) && !isVowel(text[index + 2])) {
     return "ng";
   }
 
   const char = text[index];
+  const isCoda = char === "n" || (char === "r" && bareEr);
 
-  return (char === "n" || char === "r") && !isVowel(text[index + 1])
-    ? char
-    : "";
+  return isCoda && !isVowel(text[index + 1]) ? char : "";
 };
 
 /**
  * Pinyin as numbered syllables, in lower case, without spaces: `Cháng` and `chang2` both give
  * `chang2`, `lǜ` and `lu:4` give `lv4`. The neutral tone has no number, so `dōngxi` and
- * `dong1xi5` both give `dong1xi`, which stays distinct from `dōngxī` (`dong1xi1`).
+ * `dong1xi5` both give `dong1xi`, which stays distinct from `dōngxī` (`dong1xi1`). An erhua `r` follows
+ * the tone (`huār` gives `hua1r`); only the syllable `er` itself ends in `r`.
  */
 export const numberedPinyin = (reading: string) => {
   const text = reading
@@ -47,7 +51,11 @@ export const numberedPinyin = (reading: string) => {
 
     if (tone) {
       const vowel = isVowel(text[index]) ? (text[index] ?? "") : "";
-      const coda = codaAt(text, index + vowel.length);
+
+      const bareEr =
+        vowel === "" && numbered.endsWith("e") && !/[a-z]e$/u.test(numbered);
+
+      const coda = codaAt(text, index + vowel.length, { bareEr });
 
       numbered += `${vowel}${coda}${tone}`;
 
