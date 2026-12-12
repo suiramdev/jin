@@ -108,6 +108,7 @@
       "name": "@jin/api",
       "dependencies": {
         "@jin/auth": "workspace:*",
+        "@jin/core": "workspace:*",
         "@jin/db": "workspace:*",
         "@jin/sync": "workspace:*",
         "@orpc/contract": "^1.17.3",
@@ -137,6 +138,14 @@
       "name": "@jin/config",
       "version": "0.0.0",
     },
+    "packages/core": {
+      "name": "@jin/core",
+      "devDependencies": {
+        "@jin/config": "workspace:*",
+        "@types/bun": "catalog:",
+        "typescript": "^6.0.3",
+      },
+    },
     "packages/db": {
       "name": "@jin/db",
       "dependencies": {
@@ -158,11 +167,13 @@
       "name": "@jin/store",
       "dependencies": {
         "@jin/api": "workspace:*",
+        "@jin/core": "workspace:*",
         "@jin/sync": "workspace:*",
         "@powersync/common": "catalog:",
         "@sqlite.org/sqlite-wasm": "3.55.0-build1",
         "temporal-polyfill": "^1.0.9",
         "uuidv7": "^1.2.1",
+        "zod": "catalog:",
       },
       "devDependencies": {
         "@jin/config": "workspace:*",
@@ -174,7 +185,6 @@
         "@types/bun": "catalog:",
         "tsx": "^4.21.0",
         "typescript": "^6.0.3",
-        "zod": "catalog:",
       },
       "peerDependencies": {
         "@op-engineering/op-sqlite": "*",
@@ -637,6 +647,8 @@
     "@jin/auth": ["@jin/auth@workspace:packages/auth"],
 
     "@jin/config": ["@jin/config@workspace:packages/config"],
+
+    "@jin/core": ["@jin/core@workspace:packages/core"],
 
     "@jin/db": ["@jin/db@workspace:packages/db"],
 

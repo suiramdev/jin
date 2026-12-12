@@ -5,4 +5,16 @@ config:
 streams:
   notes:
     auto_subscribe: true
-    query: SELECT id, user_id, body, created_at, deleted_at FROM notes WHERE user_id = auth.user_id() AND deleted_at IS NULL
+    query: SELECT id, user_id, body, created_at, deleted_at, versions FROM notes WHERE user_id = auth.user_id() AND deleted_at IS NULL
+  words:
+    auto_subscribe: true
+    query: SELECT id, user_id, characters, reading, meaning, origin, import_id, natural_key, created_at, updated_at, deleted_at, versions FROM words WHERE user_id = auth.user_id() AND deleted_at IS NULL
+  imports:
+    auto_subscribe: true
+    query: SELECT id, user_id, kind, created_at, deleted_at, versions FROM imports WHERE user_id = auth.user_id() AND deleted_at IS NULL
+  settings:
+    auto_subscribe: true
+    query: SELECT id, user_id, script, romanization, app_language, meaning_language, daily_goal, reminder_time, time_zone, deleted_at, versions FROM settings WHERE user_id = auth.user_id() AND deleted_at IS NULL
+  aliases:
+    auto_subscribe: true
+    query: SELECT id, user_id, survivor_id FROM aliases WHERE user_id = auth.user_id()

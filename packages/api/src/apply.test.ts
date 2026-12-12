@@ -1,0 +1,354 @@
+import { describe, expect, test } from "bun:test";
+
+import { clientWritable } from "@jin/sync";
+import type { WritableTableName } from "@jin/sync";
+import { nextHlc } from "@jin/sync/hlc";
+import type { Versions } from "@jin/sync/merge";
+import type { Fields } from "@jin/sync/types";
+
+import { applyWrite } from "./apply";
+import type { Rows, Write } from "./apply";
+
+interface Stored {
+  userId: string;
+  deleted: boolean;
+  columns: Fields;
+  versions: Versions;
+}
+
+const memoryRows = () => {
+  const tables = new Map<WritableTableName, Map<string, Stored>>();
+  const aliases = new Map<string, { userId: string; survivor: string }>();
+
+  const tableOf = (table: WritableTableName) => {
+    const rows = tables.get(table) ?? new Map<string, Stored>();
+
+    tables.set(table, rows);
+
+    return rows;
+  };
+
+  const view = (table: WritableTableName, id: string, stored: Stored) => ({
+    id,
+    userId: stored.userId,
+    deleted: stored.deleted,
+    fields: Object.fromEntries(
+      clientWritable[table].map((name) => [name, stored.columns[name] ?? null])
+    ),
+    versions: stored.versions,
+  });
+
+  const rows = {
+    load: (table, id) => {
+      const stored = tableOf(table).get(id);
+
+      return Promise.resolve(stored && view(table, id, stored));
+    },
+    loadTwin: (table, userId, id, match) => {
+      const [twin] = [...tableOf(table)]
+        .filter(
+          ([otherId, stored]) =>
+            otherId !== id &&
+            stored.userId === userId &&
+            !stored.deleted &&
+            Object.entries(match).every(
+              ([column, value]) => stored.columns[column] === value
+            )
+        )
+        .toSorted(([a], [b]) => a.localeCompare(b));
+
+      return Promise.resolve(twin && view(table, twin[0], twin[1]));
+    },
+    survivorOf: (userId, id) => {
+      const alias = aliases.get(id);
+
+      return Promise.resolve(
+        alias?.userId === userId ? alias.survivor : undefined
+      );
+    },
+    insert: (table, { id, userId, columns, versions }) => {
+      tableOf(table).set(id, { userId, deleted: false, columns, versions });
+
+      return Promise.resolve();
+    },
+    update: (table, id, columns, versions) => {
+      const stored = tableOf(table).get(id);
+
+      if (stored) {
+        stored.columns = { ...stored.columns, ...columns };
+        stored.versions = versions;
+      }
+
+      return Promise.resolve();
+    },
+    tombstone: (table, id) => {
+      const stored = tableOf(table).get(id);
+
+      if (stored) {
+        stored.deleted = true;
+      }
+
+      return Promise.resolve();
+    },
+    alias: (userId, from, survivor) => {
+      aliases.set(from, { userId, survivor });
+
+      for (const alias of aliases.values()) {
+        if (alias.survivor === from) {
+          alias.survivor = survivor;
+        }
+      }
+
+      return Promise.resolve();
+    },
+  } satisfies Rows;
+
+  const live = (table: WritableTableName) =>
+    [...tableOf(table)].flatMap(([id, stored]) =>
+      stored.deleted ? [] : [{ id, ...stored.columns }]
+    );
+
+  return { rows, live, aliases };
+};
+
+const learner = "learner";
+const first = "01a26554-0000-7000-8000-000000000001";
+const second = "01a26554-0000-7000-8000-000000000002";
+const third = "01a26554-0000-7000-8000-000000000003";
+
+let clock = 0;
+
+const hlcOn = (node: string) => {
+  clock += 1;
+
+  return nextHlc({ now: 1_765_000_000_000 + clock, node, after: undefined });
+};
+
+const word = (characters: string, reading: string, meaning: string) => ({
+  characters,
+  reading,
+  meaning,
+  origin: "manual",
+  import_id: null,
+  created_at: "2026-12-12T10:00:00.000Z",
+  updated_at: "2026-12-12T10:00:00.000Z",
+});
+
+const put = (fields: Fields) => ({ write: "put", fields }) satisfies Write;
+
+const patch = (fields: Fields) => ({ write: "patch", fields }) satisfies Write;
+
+const remove: Write = { write: "delete" };
+
+const writeWord = (
+  rows: Rows,
+  id: string,
+  write: Write,
+  { hlc = hlcOn("phone"), userId = learner } = {}
+) => applyWrite(rows, { userId, table: "words", id, hlc, write });
+
+describe("applyWrite", () => {
+  test("edits of different fields on two devices both survive", async () => {
+    const store = memoryRows();
+
+    await writeWord(store.rows, first, put(word("長", "cháng", "long")));
+
+    const phoneEdit = hlcOn("phone");
+    const laptopEdit = hlcOn("laptop");
+
+    await writeWord(store.rows, first, patch({ meaning: "to grow" }), {
+      hlc: laptopEdit,
+    });
+
+    await writeWord(store.rows, first, patch({ reading: "zhǎng" }), {
+      hlc: phoneEdit,
+    });
+
+    expect(store.live("words")).toMatchObject([
+      { id: first, reading: "zhǎng", meaning: "to grow" },
+    ]);
+  });
+
+  test("the later edit of one field wins, whichever arrives first", async () => {
+    const store = memoryRows();
+
+    await writeWord(store.rows, first, put(word("長", "cháng", "long")));
+
+    const earlier = hlcOn("phone");
+    const later = hlcOn("laptop");
+
+    expect(
+      await writeWord(store.rows, first, patch({ meaning: "length" }), {
+        hlc: later,
+      })
+    ).toBe(true);
+
+    expect(
+      await writeWord(store.rows, first, patch({ meaning: "long (adj.)" }), {
+        hlc: earlier,
+      })
+    ).toBe(false);
+
+    expect(store.live("words")).toMatchObject([{ meaning: "length" }]);
+  });
+
+  test("replaying a write changes nothing", async () => {
+    const store = memoryRows();
+    const hlc = hlcOn("phone");
+    const write = put(word("茶", "chá", "tea"));
+
+    expect(await writeWord(store.rows, first, write, { hlc })).toBe(true);
+
+    expect(await writeWord(store.rows, first, write, { hlc })).toBe(false);
+  });
+
+  test("the same word added on two devices becomes one, the lower id surviving", async () => {
+    const store = memoryRows();
+
+    await writeWord(store.rows, second, put(word("長", "cháng", "long")));
+
+    await writeWord(store.rows, first, put(word("長", "chang2", "length")));
+
+    expect(store.live("words")).toEqual([
+      expect.objectContaining({
+        id: first,
+        meaning: "length",
+        natural_key: "長 chang2",
+      }),
+    ]);
+
+    expect(store.aliases.get(second)?.survivor).toBe(first);
+  });
+
+  test("a merge keeps, field by field, the later of the two rows' values", async () => {
+    const store = memoryRows();
+
+    await writeWord(store.rows, first, put(word("長", "cháng", "long")));
+
+    await writeWord(store.rows, second, put(word("長", "cháng", "length")));
+
+    expect(store.live("words")).toMatchObject([
+      { id: first, meaning: "length" },
+    ]);
+  });
+
+  test("the same characters with another reading stay two words", async () => {
+    const store = memoryRows();
+
+    await writeWord(store.rows, first, put(word("長", "cháng", "long")));
+
+    await writeWord(store.rows, second, put(word("長", "zhǎng", "to grow")));
+
+    expect(store.live("words")).toHaveLength(2);
+  });
+
+  test("a later write to a merged id reaches the survivor", async () => {
+    const store = memoryRows();
+
+    await writeWord(store.rows, first, put(word("長", "cháng", "long")));
+
+    await writeWord(store.rows, second, put(word("長", "cháng", "long")));
+
+    await writeWord(store.rows, second, patch({ meaning: "lengthy" }));
+
+    expect(store.live("words")).toMatchObject([
+      { id: first, meaning: "lengthy" },
+    ]);
+  });
+
+  test("an edit that makes two words one merges them, and aliases follow the survivor", async () => {
+    const store = memoryRows();
+
+    await writeWord(store.rows, second, put(word("長", "cháng", "long")));
+
+    await writeWord(store.rows, third, put(word("長", "cháng", "long")));
+
+    await writeWord(store.rows, first, put(word("長", "zhǎng", "to grow")));
+
+    await writeWord(store.rows, first, patch({ reading: "cháng" }));
+
+    expect(store.live("words")).toMatchObject([{ id: first }]);
+    expect(store.aliases.get(second)?.survivor).toBe(first);
+    expect(store.aliases.get(third)?.survivor).toBe(first);
+  });
+
+  test("a delete wins over a later edit, and a put never revives the row", async () => {
+    const store = memoryRows();
+
+    await writeWord(store.rows, first, put(word("茶", "chá", "tea")));
+
+    expect(await writeWord(store.rows, first, remove)).toBe(true);
+
+    expect(await writeWord(store.rows, first, patch({ meaning: "x" }))).toBe(
+      false
+    );
+
+    expect(
+      await writeWord(store.rows, first, put(word("茶", "chá", "tea")))
+    ).toBe(false);
+
+    expect(store.live("words")).toEqual([]);
+  });
+
+  test("a deleted word does not absorb the same word added again", async () => {
+    const store = memoryRows();
+
+    await writeWord(store.rows, first, put(word("茶", "chá", "tea")));
+
+    await writeWord(store.rows, first, remove);
+
+    await writeWord(store.rows, second, put(word("茶", "chá", "tea")));
+
+    expect(store.live("words")).toMatchObject([{ id: second }]);
+  });
+
+  test("another learner's row is never touched, nor merged into", async () => {
+    const store = memoryRows();
+
+    await writeWord(store.rows, first, put(word("茶", "chá", "tea")));
+
+    expect(
+      await writeWord(store.rows, first, patch({ meaning: "mine" }), {
+        userId: "stranger",
+      })
+    ).toBe(false);
+
+    await writeWord(store.rows, second, put(word("茶", "chá", "tea")), {
+      userId: "stranger",
+    });
+
+    expect(store.live("words")).toHaveLength(2);
+  });
+
+  test("a patch for a row the server never saw writes nothing", async () => {
+    const store = memoryRows();
+
+    expect(await writeWord(store.rows, first, patch({ meaning: "x" }))).toBe(
+      false
+    );
+  });
+
+  test("a learner keeps one settings row, merged field by field", async () => {
+    const store = memoryRows();
+
+    await applyWrite(store.rows, {
+      userId: learner,
+      table: "settings",
+      id: second,
+      hlc: hlcOn("phone"),
+      write: put({ daily_goal: 30 }),
+    });
+
+    await applyWrite(store.rows, {
+      userId: learner,
+      table: "settings",
+      id: first,
+      hlc: hlcOn("laptop"),
+      write: put({ script: "simplified" }),
+    });
+
+    expect(store.live("settings")).toMatchObject([
+      { id: first, daily_goal: 30, script: "simplified" },
+    ]);
+  });
+});

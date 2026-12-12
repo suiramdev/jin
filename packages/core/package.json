@@ -1,0 +1,20 @@
+{
+  "name": "@jin/core",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./imports": "./src/imports.ts",
+    "./pinyin": "./src/pinyin.ts",
+    "./settings": "./src/settings.ts",
+    "./word": "./src/word.ts"
+  },
+  "scripts": {
+    "test": "bun test",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@jin/config": "workspace:*",
+    "@types/bun": "catalog:",
+    "typescript": "^6.0.3"
+  }
+}

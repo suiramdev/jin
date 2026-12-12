@@ -1,0 +1,19 @@
+/// The learner's vocabulary bank. Its fields mirror `words` in packages/sync.
+model Word {
+  id         String    @id @db.Uuid
+  userId     String    @map("user_id")
+  characters String
+  reading    String
+  meaning    String
+  origin     String
+  importId   String?   @map("import_id") @db.Uuid
+  naturalKey String    @map("natural_key")
+  createdAt  DateTime  @map("created_at") @db.Timestamptz
+  updatedAt  DateTime  @map("updated_at") @db.Timestamptz
+  deletedAt  DateTime? @map("deleted_at") @db.Timestamptz
+  versions   Json      @default("{}") @db.JsonB
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, naturalKey])
+  @@map("words")
+}

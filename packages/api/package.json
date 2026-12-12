@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@jin/auth": "workspace:*",
+    "@jin/core": "workspace:*",
     "@jin/db": "workspace:*",
     "@jin/sync": "workspace:*",
     "@orpc/contract": "^1.17.3",

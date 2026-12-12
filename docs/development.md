@@ -43,7 +43,7 @@ Development values live in `apps/server/.env.development` and `apps/app/.env.dev
 
 ## The database
 
-The Postgres schema is Prisma's, in `packages/db/prisma/schema/`: `auth.prisma` for better-auth, `notes.prisma` for the sample table. The generated client goes to `packages/db/prisma/generated` (not committed); `bun install` generates it.
+The Postgres schema is Prisma's, in `packages/db/prisma/schema/`: `auth.prisma` for better-auth, one file per synced table (`words.prisma`, `imports.prisma`, `settings.prisma`, `aliases.prisma`, and `notes.prisma` for the scaffold's sample). The generated client goes to `packages/db/prisma/generated` (not committed); `bun install` generates it.
 
 ```bash
 cd packages/db
@@ -106,7 +106,7 @@ Only generated files are not linted: varlock's `env.ts` files, the Prisma client
 What this means in practice:
 
 - Package scripts use standard names (`dev`, `start`, `build`, `test`, `typecheck`, `typegen`, `deploy`, `lint`, `format`) and call a tool, never a script file. There are no `scripts/` folders.
-- No barrel files: packages list explicit entry points in `exports` (`@jin/store/notes`, `@jin/ui/button`, …).
+- No barrel files: packages list explicit entry points in `exports` (`@jin/store/words`, `@jin/ui/button`, …).
 - A package's tests read only that package. Checks across the repository are root `*.contract.test.ts` files.
 - Tests wait on signals (a promise, an event), never on a sleep or a polling loop.
 - Comments are TSDoc on exported API, `SAFETY:` on type assertions, and `WARNING:` for real footguns. Rationale goes in the pull request.
@@ -114,15 +114,21 @@ What this means in practice:
 
 ## How sync is wired
 
-The sample table is `notes`. Its fields are defined once, in `packages/sync`. The client schema (`packages/store`) is generated from that list. Tests check the Prisma schema (`packages/db`), the sync stream (`docker/powersync/sync-config.yaml`) and the `powersync` publication against it.
+The synced tables are `words` (the vocabulary bank), `imports` (import history), `settings` (one row per learner), `aliases` (written by the server) and the scaffold's sample `notes`. Their fields are defined once, in `packages/sync` (`@jin/sync/tables`). The client schema (`packages/store`) is generated from that list, along with a local-only variant for the all-in-one mode (#3). Tests check the Prisma schema (`packages/db`), the sync streams (`docker/powersync/sync-config.yaml`) and the `powersync` publication against it.
 
-- Writes go to the device's SQLite through PowerSync. Offline, they wait in its upload queue.
-- The queue uploads to `sync.upload` (oRPC), which applies a batch in one transaction under a per-user advisory lock. Deletes are soft. `applied` counts the writes that changed a row.
-- The upload accepts only the fields in `clientWritable` (`packages/sync`). Its validators are typed against that list, and a test checks every one reaches a column, so a new client field fails the typecheck or the tests until `packages/api/src/upload.ts` handles it. Every synced field is in exactly one of `clientWritable` and `serverOwned`, which a test in `packages/sync` checks, so a new field cannot be left out of both.
+- Writes go to the device's SQLite through PowerSync, with the helpers in `@jin/store/write` (or `@jin/store/words`). Offline, they wait in its upload queue.
+- Each write carries a hybrid logical clock (`@jin/sync/hlc`) in PowerSync's `_metadata`. The helper picks an HLC later than every version the row holds, so a device whose clock runs behind still writes after what it has seen. The row's `versions` column holds the HLC of the last write to each field.
+- The queue uploads to `sync.upload` (oRPC), which applies a batch in one transaction under a per-user advisory lock. `packages/api/src/apply.ts` holds the merge rules of ADR 0003:
+  - Last writer wins per field, by HLC: edits to different fields on two devices both survive. Replaying a write changes nothing.
+  - Deletes are soft and win: a later write to a deleted row is dropped.
+  - Two live words with the same `natural_key` (characters and reading, normalised by `wordKey` in `@jin/core/word`, so `cháng` and `chang2` match) are one word. The lower UUIDv7 survives with both rows' fields merged by HLC; the other becomes a tombstone and an `aliases` row. Writes to a merged id reach the survivor. A learner's second `settings` row merges the same way.
+  - Writes queued before schema version 2 carry no HLC; the server stamps them on arrival.
+- `applied` counts the writes that changed a row.
+- The upload accepts only the fields in `clientWritable` (`packages/sync`). Its validators are typed against that list, so a new client field fails the typecheck until `packages/api/src/upload.ts` validates it. Every synced field is in exactly one of `clientWritable` and `serverOwned`, which a test in `packages/sync` checks. The client keeps its own copy of the server-owned `versions` and `natural_key` until the server's arrives.
 - The app waits up to 15 s for the account's database to open. If it fails or times out (private browsing, a full disk), it shows Try again; Sign out stays in the header.
 - PowerSync replicates Postgres and streams each learner's rows back down. It checks a short-lived JWT that better-auth's `jwt` plugin issues, against `/api/auth/jwks`.
 
-To add a synced table: add it to `packages/sync`, add its model to `packages/db/prisma/schema`, write the migration, and add it to the sync config and to the publication (in a migration). The tests fail until they agree.
+To add a synced table: add it to `packages/sync` (with its `versions` column), add its model to `packages/db/prisma/schema`, write the migration, add it to the sync config and to the publication (`ALTER PUBLICATION powersync ADD TABLE`, in a migration), and add its validators to `packages/api/src/upload.ts`. If two of its rows can be the same record, give it an identity in `packages/api/src/apply.ts`. The tests fail until they agree.
 
 ## Reference data
 
@@ -159,4 +165,4 @@ The scaffold started from Better-T-Stack 3.49.4 with the command in [ADR 0002](a
 - The issue-triage bot moved from `scripts/triage` to `packages/triage`.
 - The Expo SDK is the generator's, 58.
 
-Not in this scaffold, though the ADRs plan them: the HLC and per-field merge (ADR 0003, needed once a table has more than one editable field), all-in-one mode, the layering check, and Feature-Sliced Design with Steiger. Skia is installed but not loaded; on the web, the service worker already caches CanvasKit for the handwriting screen.
+Not in this scaffold, though the ADRs plan them: all-in-one mode (the local-only schema exists, the mode does not), the layering check, and Feature-Sliced Design with Steiger. Skia is installed but not loaded; on the web, the service worker already caches CanvasKit for the handwriting screen.

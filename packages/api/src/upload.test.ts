@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
-import { SCHEMA_VERSION, clientWritable } from "@jin/sync";
+import type { clientWritable } from "@jin/sync";
+import { SCHEMA_VERSION } from "@jin/sync";
 
 import { MAX_UPLOAD_OPS, contract, uploadOp } from "./contract";
-import { isSupportedSchemaVersion, planNoteOp } from "./upload";
+import { isSupportedSchemaVersion, planOp } from "./upload";
 
 const id = "01a26554-6818-77c1-82c6-0e53a63bf6ea";
 
@@ -48,56 +49,88 @@ describe("schema versions", () => {
   });
 });
 
-const everyClientField = {
-  body: "你好",
+const everyWordField = {
+  characters: "長",
+  reading: "cháng",
+  meaning: "long",
+  origin: "manual",
+  import_id: null,
   created_at: "2026-12-11T10:00:00.000Z",
-} satisfies Record<(typeof clientWritable.notes)[number], string>;
+  updated_at: "2026-12-11T10:00:00.000Z",
+} satisfies Record<(typeof clientWritable.words)[number], string | null>;
 
-const writtenColumns = (columns: Record<string, string | undefined> = {}) =>
-  Object.values(columns).filter((value) => value !== undefined);
+const fieldsOf = (plan: ReturnType<typeof planOp>) =>
+  plan.outcome === "apply" && plan.write.write !== "delete"
+    ? plan.write.fields
+    : undefined;
 
-describe("planning a note op", () => {
-  test("a put writes every client-writable field to a column", () => {
-    const plan = planNoteOp({
+describe("planning an op", () => {
+  test("a put keeps every client-writable field", () => {
+    const plan = planOp({
       op: "PUT",
-      table: "notes",
+      table: "words",
       id,
-      data: everyClientField,
+      data: everyWordField,
     });
 
-    expect(plan.write).toBe("upsert");
+    expect(fieldsOf(plan)).toEqual(everyWordField);
+  });
 
-    expect(writtenColumns(plan.columns)).toHaveLength(
-      clientWritable.notes.length
+  test("a patch keeps only the client-writable fields it carries", () => {
+    const plan = planOp({
+      op: "PATCH",
+      table: "words",
+      id,
+      data: { meaning: "length", user_id: "someone-else", versions: "{}" },
+    });
+
+    expect(fieldsOf(plan)).toEqual({ meaning: "length" });
+  });
+
+  test("a patch with no client-writable field is skipped", () => {
+    const plan = planOp({
+      op: "PATCH",
+      table: "words",
+      id,
+      data: { natural_key: "x" },
+    });
+
+    expect(plan).toEqual({ outcome: "skip" });
+  });
+
+  test("a settings put may carry only the fields it sets", () => {
+    const plan = planOp({
+      op: "PUT",
+      table: "settings",
+      id,
+      data: { daily_goal: 30, time_zone: "Asia/Taipei" },
+    });
+
+    expect(fieldsOf(plan)).toEqual({
+      daily_goal: 30,
+      time_zone: "Asia/Taipei",
+    });
+  });
+
+  test.each([
+    ["an incomplete word", "words", { characters: "長" }],
+    ["an unknown origin", "words", { ...everyWordField, origin: "magic" }],
+    ["an unknown time zone", "settings", { time_zone: "Mars/Olympus" }],
+    ["a reminder time out of range", "settings", { reminder_time: "25:00" }],
+    [
+      "an unknown import kind",
+      "imports",
+      { kind: "fax", created_at: "2026-12-11T10:00:00.000Z" },
+    ],
+  ] as const)("rejects %s", (_name, table, fields) => {
+    expect(planOp({ op: "PUT", table, id, data: fields }).outcome).toBe(
+      "reject"
     );
   });
 
-  test("a patch writes the client-writable fields it carries", () => {
-    const plan = planNoteOp({
-      op: "PATCH",
-      table: "notes",
-      id,
-      data: { body: "再见", user_id: "someone-else" },
-    });
-
-    expect(plan.write).toBe("update");
-    expect(writtenColumns(plan.columns)).toEqual(["再见"]);
-  });
-
-  test("a patch with no client-writable field writes nothing", () => {
-    const plan = planNoteOp({
-      op: "PATCH",
-      table: "notes",
-      id,
-      data: { user_id: "someone-else" },
-    });
-
-    expect(plan).toEqual({});
-  });
-
-  test("an invalid put is an error", () => {
-    const plan = planNoteOp({ op: "PUT", table: "notes", id, data: {} });
-
-    expect(plan.error).toBeDefined();
+  test("clients cannot write aliases", () => {
+    expect(planOp({ op: "DELETE", table: "aliases", id }).outcome).toBe(
+      "reject"
+    );
   });
 });

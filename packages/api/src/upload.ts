@@ -1,30 +1,91 @@
+import { IMPORT_KINDS } from "@jin/core/imports";
+import {
+  DAILY_GOAL_RANGE,
+  LANGUAGES,
+  ROMANIZATIONS,
+  SCRIPTS,
+} from "@jin/core/settings";
+import { WORD_ORIGINS } from "@jin/core/word";
 import type { Database } from "@jin/db";
 import { SCHEMA_VERSION } from "@jin/sync";
-import type { clientWritable } from "@jin/sync";
+import type { WritableTableName, clientWritable } from "@jin/sync";
+import { nextHlc } from "@jin/sync/hlc";
+import type { Fields } from "@jin/sync/types";
 import { Temporal } from "temporal-polyfill";
 import { z } from "zod";
 
+import { applyWrite } from "./apply";
+import type { Rows, Write } from "./apply";
 import type { UploadOp } from "./contract";
+import { postgresRows } from "./rows";
 
 const MAX_NOTE_LENGTH = 10_000;
+const MAX_CHARACTERS_LENGTH = 64;
+const MAX_READING_LENGTH = 256;
+const MAX_MEANING_LENGTH = 2000;
+const MAX_TIME_ZONE_LENGTH = 64;
+const TRANSACTION_TIMEOUT_MS = 30_000;
 
-const noteFields = {
-  body: z.string().max(MAX_NOTE_LENGTH),
-  created_at: z.iso.datetime({ offset: true }),
-} satisfies Record<(typeof clientWritable.notes)[number], z.ZodType>;
+const timestamp = z.iso.datetime({ offset: true });
 
-const notePut = z.object(noteFields);
+const isTimeZone = (zone: string) => {
+  try {
+    Temporal.Now.zonedDateTimeISO(zone);
 
-const notePatch = notePut.partial();
+    return true;
+  } catch {
+    return false;
+  }
+};
 
-type NotePatch = z.infer<typeof notePatch>;
+const fieldsFor = {
+  notes: {
+    body: z.string().max(MAX_NOTE_LENGTH),
+    created_at: timestamp,
+  },
+  words: {
+    characters: z.string().min(1).max(MAX_CHARACTERS_LENGTH),
+    reading: z.string().min(1).max(MAX_READING_LENGTH),
+    meaning: z.string().max(MAX_MEANING_LENGTH),
+    origin: z.enum(WORD_ORIGINS),
+    import_id: z.uuid().nullish(),
+    created_at: timestamp,
+    updated_at: timestamp,
+  },
+  imports: {
+    kind: z.enum(IMPORT_KINDS),
+    created_at: timestamp,
+  },
+  settings: {
+    script: z.enum(SCRIPTS).nullish(),
+    romanization: z.enum(ROMANIZATIONS).nullish(),
+    app_language: z.enum(LANGUAGES).nullish(),
+    meaning_language: z.enum(LANGUAGES).nullish(),
+    daily_goal: z
+      .number()
+      .int()
+      .min(DAILY_GOAL_RANGE.min)
+      .max(DAILY_GOAL_RANGE.max)
+      .nullish(),
+    reminder_time: z
+      .string()
+      .regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/u)
+      .nullish(),
+    time_zone: z
+      .string()
+      .max(MAX_TIME_ZONE_LENGTH)
+      .refine(isTimeZone, "Unknown time zone")
+      .nullish(),
+  },
+} satisfies {
+  [Table in WritableTableName]: Record<
+    (typeof clientWritable)[Table][number],
+    z.ZodType
+  >;
+};
 
-const noteColumns: <Fields extends NotePatch>(
-  fields: Fields
-) => { body: Fields["body"]; createdAt: Fields["created_at"] } = (fields) => ({
-  body: fields.body,
-  createdAt: fields.created_at,
-});
+const isWritable = (table: string): table is WritableTableName =>
+  Object.hasOwn(fieldsFor, table);
 
 interface Rejection {
   id: string;
@@ -36,103 +97,135 @@ export const isSupportedSchemaVersion = (version: number) =>
   version === SCHEMA_VERSION || version === SCHEMA_VERSION - 1;
 
 /**
- * What one op writes to `notes`, with the client's fields mapped to Prisma's columns. A patch with
- * no client-writable field plans no write; an op that fails validation plans an error.
+ * Validates one op against its table's client-writable fields; other fields are dropped. An op that
+ * fails validation, or targets a table clients cannot write, is rejected. A patch with no
+ * client-writable field is skipped: it writes nothing.
  */
-export const planNoteOp = (op: UploadOp) => {
+export const planOp = (op: UploadOp) => {
+  const { table } = op;
+
+  if (!isWritable(table)) {
+    return {
+      outcome: "reject",
+      reason: `${table} is written by the server only`,
+    } as const;
+  }
+
   if (op.op === "DELETE") {
-    return { write: "delete" } as const;
+    return { outcome: "apply", table, write: { write: "delete" } } as const;
   }
 
-  if (op.op === "PATCH") {
-    const patch = notePatch.safeParse(op.data ?? {});
+  const put = z.object(fieldsFor[table]);
 
-    if (!patch.success) {
-      return { error: patch.error };
-    }
+  const parsed = (op.op === "PUT" ? put : put.partial()).safeParse(
+    op.data ?? {}
+  );
 
-    const columns = noteColumns(patch.data);
-    const changes = Object.values(columns).some((value) => value !== undefined);
-
-    return changes ? ({ write: "update", columns } as const) : {};
+  if (!parsed.success) {
+    return {
+      outcome: "reject",
+      reason: z.prettifyError(parsed.error),
+    } as const;
   }
 
-  const put = notePut.safeParse(op.data ?? {});
-
-  if (!put.success) {
-    return { error: put.error };
+  if (Object.keys(parsed.data).length === 0) {
+    return { outcome: "skip" } as const;
   }
 
-  return { write: "upsert", columns: noteColumns(put.data) } as const;
+  const fields: Fields = parsed.data;
+
+  const write = {
+    write: op.op === "PUT" ? "put" : "patch",
+    fields,
+  } satisfies Write;
+
+  return { outcome: "apply", table, write } as const;
 };
 
-const noteQueries = (
-  db: Database,
+interface Outcome {
+  applied: number;
+  rejected: Rejection[];
+  lastHlc: string | undefined;
+}
+
+/**
+ * Applies the ops in order and counts those that changed a row. An op queued before schema version
+ * 2 carries no HLC, so the server stamps it on arrival, later than the op before it.
+ */
+export const applyOps = async (
+  rows: Rows,
   userId: string,
-  op: UploadOp,
-  plan: ReturnType<typeof planNoteOp>
+  ops: readonly UploadOp[]
 ) => {
-  const owned = { id: op.id, userId, deletedAt: null };
+  const applyFrom = async (index: number, outcome: Outcome) => {
+    const op = ops[index];
 
-  if (plan.write === "delete") {
-    const deletedAt = Temporal.Now.instant().toString();
+    if (!op) {
+      return outcome;
+    }
 
-    return [db.note.updateMany({ where: owned, data: { deletedAt } })];
-  }
+    const plan = planOp(op);
 
-  if (plan.write === "update") {
-    return [db.note.updateMany({ where: owned, data: plan.columns })];
-  }
+    if (plan.outcome === "reject") {
+      return applyFrom(index + 1, {
+        ...outcome,
+        rejected: [...outcome.rejected, { id: op.id, reason: plan.reason }],
+      });
+    }
 
-  if (plan.write === "upsert") {
-    return [
-      db.note.createMany({
-        data: [{ id: op.id, userId, ...plan.columns }],
-        skipDuplicates: true,
-      }),
-      db.note.updateMany({ where: owned, data: plan.columns }),
-    ];
-  }
+    if (plan.outcome === "skip") {
+      return applyFrom(index + 1, outcome);
+    }
 
-  return [];
+    const hlc =
+      op.hlc ??
+      nextHlc({
+        now: Temporal.Now.instant().epochMilliseconds,
+        node: "server",
+        after: outcome.lastHlc,
+      });
+
+    const changed = await applyWrite(rows, {
+      userId,
+      table: plan.table,
+      id: op.id,
+      hlc,
+      write: plan.write,
+    });
+
+    return applyFrom(index + 1, {
+      ...outcome,
+      applied: outcome.applied + (changed ? 1 : 0),
+      lastHlc: hlc,
+    });
+  };
+
+  const { applied, rejected } = await applyFrom(0, {
+    applied: 0,
+    rejected: [],
+    lastHlc: undefined,
+  });
+
+  return { applied, rejected };
 };
 
 /**
  * Applies one batch from a client's upload queue in one transaction, holding a per-user advisory
  * lock so merges for one learner never race. Invalid ops are rejected and left out; the rest run in
- * order. Replaying a batch is harmless: every op is idempotent.
- *
- * Deletes are soft and win over later edits: the row stays as a tombstone. A put never touches
- * another user's row or revives a deleted one: it inserts when the id is new, then updates only a
- * row this user owns and has not deleted. `applied` counts the ops that changed a row; an op that
- * matched nothing, such as a put on another learner's id, is neither applied nor rejected. So is a
- * patch with no client-writable field (`clientWritable` in `@jin/sync`): it writes nothing.
+ * order under the merge rules (`applyWrite`). Replaying a batch is harmless: every op is
+ * idempotent. `applied` counts the ops that changed a row; an op that matched nothing, such as a
+ * put on another learner's id, is neither applied nor rejected.
  */
-export const applyUpload = async (
+export const applyUpload = (
   db: Database,
   userId: string,
   ops: readonly UploadOp[]
-) => {
-  const planned = ops.map((op) => ({ op, plan: planNoteOp(op) }));
+) =>
+  db.$transaction(
+    async (tx) => {
+      await tx.$executeRaw`select pg_advisory_xact_lock(hashtextextended(${userId}, 0))`;
 
-  const rejected = planned.flatMap(({ op, plan }) =>
-    plan.error ? [{ id: op.id, reason: z.prettifyError(plan.error) }] : []
-  ) satisfies Rejection[];
-
-  const writes = planned.flatMap(({ op, plan }, index) =>
-    noteQueries(db, userId, op, plan).map((query) => ({ index, query }))
+      return applyOps(postgresRows(tx), userId, ops);
+    },
+    { timeout: TRANSACTION_TIMEOUT_MS }
   );
-
-  const [, ...counts] = await db.$transaction([
-    db.$executeRaw`select pg_advisory_xact_lock(hashtextextended(${userId}, 0))`,
-    ...writes.map((write) => write.query),
-  ]);
-
-  const changed = new Set(
-    writes.flatMap((write, position) =>
-      (counts[position]?.count ?? 0) > 0 ? [write.index] : []
-    )
-  );
-
-  return { applied: changed.size, rejected };
-};

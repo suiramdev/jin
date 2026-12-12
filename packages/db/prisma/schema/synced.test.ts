@@ -3,12 +3,20 @@ import { readFileSync } from "node:fs";
 
 import { syncedTables } from "@jin/sync";
 
-const schemaFor = { notes: "notes.prisma" } as const;
+const schemaFor = {
+  notes: "notes.prisma",
+  words: "words.prisma",
+  imports: "imports.prisma",
+  settings: "settings.prisma",
+  aliases: "aliases.prisma",
+} as const;
 
 const postgresTypeFor = {
   text: "String",
+  uuid: "String @db.Uuid",
   integer: "Int",
   timestamp: "DateTime @db.Timestamptz",
+  json: "Json @db.JsonB",
 } as const;
 
 const columnPattern =

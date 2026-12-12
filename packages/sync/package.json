@@ -4,6 +4,9 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./hlc": "./src/hlc.ts",
+    "./merge": "./src/merge.ts",
+    "./tables": "./src/tables.ts",
     "./types": "./src/types.ts"
   },
   "scripts": {

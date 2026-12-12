@@ -1,4 +1,5 @@
 import { SCHEMA_VERSION, syncedTables } from "@jin/sync";
+import { HLC_PATTERN } from "@jin/sync/hlc";
 import { oc } from "@orpc/contract";
 import type { ContractRouterClient } from "@orpc/contract";
 import { z } from "zod";
@@ -18,6 +19,8 @@ export const uploadOp = z.object({
   table: z.enum(tableNames),
   id: z.uuid(),
   data: z.record(z.string(), z.unknown()).optional(),
+  /** The write's hybrid logical clock. Writes queued before schema version 2 have none. */
+  hlc: z.string().regex(HLC_PATTERN).optional(),
 });
 
 export type UploadOp = z.infer<typeof uploadOp>;

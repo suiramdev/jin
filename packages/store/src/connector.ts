@@ -1,10 +1,12 @@
 import type { ApiClient, UploadOp } from "@jin/api/contract";
 import { MAX_UPLOAD_OPS } from "@jin/api/contract";
 import { SCHEMA_VERSION } from "@jin/sync";
+import { HLC_PATTERN } from "@jin/sync/hlc";
 import type {
   CommonPowerSyncDatabase,
   PowerSyncBackendConnector,
 } from "@powersync/common";
+import { z } from "zod";
 
 type Upload = ApiClient["sync"]["upload"];
 
@@ -17,6 +19,8 @@ export interface QueuedOp {
   table: string;
   id: string;
   opData?: Record<string, ColumnValue>;
+  /** The `_metadata` the write set, as JSON text: `{ "hlc": … }`. */
+  metadata?: string;
 }
 
 /** The part of a PowerSync database the upload path reads. */
@@ -35,14 +39,27 @@ export interface ConnectorOptions {
   fetchToken: () => Promise<string | null>;
 }
 
-/** Turns a queued PowerSync write into the server's upload op. */
+const writeMetadata = z.object({ hlc: z.string().regex(HLC_PATTERN) });
+
+const hlcOf = (metadata: string | undefined) =>
+  metadata === undefined
+    ? undefined
+    : writeMetadata.safeParse(JSON.parse(metadata)).data?.hlc;
+
+/** Turns a queued PowerSync write into the server's upload op, with the HLC from its metadata. */
 export const toUploadOp = (entry: QueuedOp) => {
   // SAFETY: PowerSync only queues PUT, PATCH and DELETE, on the synced tables of the client schema; the server validates both again.
   const op = entry.op as UploadOp["op"];
   // SAFETY: as above, the table is one of the client schema's synced tables.
   const table = entry.table as UploadOp["table"];
 
-  return { op, table, id: entry.id, data: entry.opData } satisfies UploadOp;
+  return {
+    op,
+    table,
+    id: entry.id,
+    data: entry.opData,
+    hlc: hlcOf(entry.metadata),
+  } satisfies UploadOp;
 };
 
 /**
