@@ -1,95 +1,166 @@
-import { Connector } from "@jin/store/connector";
-import { openDatabase } from "@jin/store/database";
-import { waitUntilReady } from "@jin/store/ready";
+import { createConsoleLogger, LogLevels } from "@powersync/common";
+import type {
+  CommonPowerSyncDatabase,
+  PowerSyncLogger,
+} from "@powersync/common";
 import { PowerSyncContext } from "@powersync/react";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import type { ComponentType, ReactNode } from "react";
-
-import { api } from "./api";
-import { fetchPowerSyncToken } from "./auth-client";
-import { powersyncUrl } from "./env";
 
 const OPEN_TIMEOUT_MS = 15_000;
 
-type Opened = { accountId: string; attempt: number } & (
-  | { kind: "ready"; database: ReturnType<typeof openDatabase> }
-  | { kind: "failed" }
-);
+const consoleLogger = createConsoleLogger();
+
+type Outcome =
+  | { status: "ready"; database: CommonPowerSyncDatabase }
+  | { status: "stalled" }
+  | { status: "broken" };
+
+type Settled = { accountId: string; generation: number } & Outcome;
+
+const settle =
+  (accountId: string, generation: number, outcome: Outcome | null) =>
+  (settled: Settled | null) => {
+    const final =
+      settled?.accountId === accountId &&
+      settled.generation === generation &&
+      settled.status !== "stalled";
+
+    if (final) {
+      return settled;
+    }
+
+    return outcome && { accountId, generation, ...outcome };
+  };
 
 /**
- * Opens this account's database and keeps it syncing for as long as the account is signed in. The
+ * Opens this account's database with `open` and keeps it syncing for as long as the account is signed in. The
  * database opens in an effect, not during render: `opening` shows until it is ready, and `failed`
- * when it errors or does not open within 15 s, with a retry that opens it again. Signing out keeps
- * the account's database, and its upload queue, on the device (ADR 0003). The sync stream is
- * stopped before the database closes, so a session revoked mid-sync never leaves the sync worker
- * talking to a closed database. In development the database is on `globalThis.jinPowerSync`, so
- * the console and browser checks can read sync state.
+ * when it errors, logs an error or does not open within 15 s. A database that opens after that
+ * still lets the learner in. Try again reopens a database whose open failed, and waits again on one
+ * still opening: PowerSync cannot close a database before it is ready, so a new one would leave the
+ * hung worker behind. Signing out keeps the account's database, and its upload queue, on the device
+ * (ADR 0003). The sync stream is stopped before the database closes, so a session revoked mid-sync
+ * never leaves the sync worker talking to a closed database. In development the database is on
+ * `globalThis.jinPowerSync`, so the console and browser checks can read sync state.
  */
 export const SyncProvider = ({
   accountId,
+  open,
   opening,
   failed: Failed,
   children,
 }: {
   accountId: string;
+  open: (accountId: string, logger: PowerSyncLogger) => CommonPowerSyncDatabase;
   opening: ReactNode;
   failed: ComponentType<{ onRetry: () => void }>;
   children: ReactNode;
 }) => {
-  const [attempt, setAttempt] = useState(0);
-  const [opened, setOpened] = useState<Opened | null>(null);
+  const [generation, setGeneration] = useState(0);
+  const [settled, setSettled] = useState<Settled | null>(null);
 
-  const retry = useCallback(() => setAttempt((count) => count + 1), []);
+  const current =
+    settled?.accountId === accountId && settled.generation === generation
+      ? settled
+      : null;
+
+  const waiting = current === null;
 
   useEffect(() => {
-    const database = openDatabase(accountId);
+    const closing = new AbortController();
 
-    const connector = new Connector({
-      upload: api.sync.upload,
-      powersyncUrl,
-      fetchToken: fetchPowerSyncToken,
-    });
+    const move = (outcome: Outcome) => {
+      if (!closing.signal.aborted) {
+        setSettled(settle(accountId, generation, outcome));
+      }
+    };
+
+    const logger: PowerSyncLogger = {
+      log: (record) => {
+        consoleLogger.log(record);
+
+        if (record.level >= LogLevels.error) {
+          move({ status: "stalled" });
+        }
+      },
+    };
+
+    const database = open(accountId, logger);
 
     if (__DEV__) {
       Object.assign(globalThis, { jinPowerSync: database });
     }
 
-    const closing = new AbortController();
-
     const showWhenReady = async () => {
       try {
-        await waitUntilReady(database, OPEN_TIMEOUT_MS);
+        await database.waitForReady();
 
-        if (!closing.signal.aborted) {
-          setOpened({ accountId, attempt, kind: "ready", database });
-        }
-      } catch {
-        if (!closing.signal.aborted) {
-          setOpened({ accountId, attempt, kind: "failed" });
-        }
+        move({ status: "ready", database });
+      } catch (error) {
+        logger.log({
+          level: LogLevels.error,
+          message: "The local database did not open",
+          error,
+        });
+
+        move({ status: "broken" });
       }
     };
 
     void showWhenReady();
 
-    void database.connect(connector);
+    const close = async () => {
+      try {
+        await database.disconnect();
+
+        await database.close();
+      } catch (error) {
+        logger.log({
+          level: LogLevels.error,
+          message: "The local database did not close",
+          error,
+        });
+      }
+    };
 
     return () => {
       closing.abort();
 
-      void database.disconnect().then(() => database.close());
+      void close();
     };
-  }, [accountId, attempt]);
+  }, [accountId, generation, open]);
 
-  if (opened?.accountId !== accountId || opened.attempt !== attempt) {
-    return opening;
+  useEffect(() => {
+    if (!waiting) {
+      return;
+    }
+
+    const timer = setTimeout(
+      () => setSettled(settle(accountId, generation, { status: "stalled" })),
+      OPEN_TIMEOUT_MS
+    );
+
+    return () => clearTimeout(timer);
+  }, [waiting, accountId, generation]);
+
+  const retry = () => {
+    if (current?.status === "broken") {
+      setGeneration((count) => count + 1);
+    } else {
+      setSettled(settle(accountId, generation, null));
+    }
+  };
+
+  if (current?.status === "ready") {
+    return (
+      <PowerSyncContext value={current.database}>{children}</PowerSyncContext>
+    );
   }
 
-  if (opened.kind === "failed") {
+  if (current) {
     return <Failed onRetry={retry} />;
   }
 
-  return (
-    <PowerSyncContext value={opened.database}>{children}</PowerSyncContext>
-  );
+  return opening;
 };

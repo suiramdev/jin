@@ -7,7 +7,8 @@
     "dev": "xcrun simctl list devices available 2>/dev/null | grep -q iPhone && expo run:ios || (echo 'No iOS simulator is available, or the iOS build failed: running the web app only, at http://localhost:8081.' && expo start --web)",
     "start": "expo start --web",
     "build": "setup-skia-web public && expo export --platform web --clear && bun build ./web/service-worker.ts --outfile dist/service-worker.src.js --target browser --minify && workbox injectManifest workbox.config.json && rm dist/service-worker.src.js",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "bun test"
   },
   "dependencies": {
     "@better-auth/expo": "catalog:",
@@ -58,9 +59,11 @@
     "varlock": "catalog:"
   },
   "devDependencies": {
+    "@happy-dom/global-registrator": "^21.0.4",
     "@jin/config": "workspace:*",
     "@types/bun": "catalog:",
     "@types/react": "~19.3.0",
+    "@types/react-dom": "~19.3.0",
     "babel-preset-expo": "~58.0.28",
     "typescript": "~6.0.3",
     "workbox-cli": "7.4.1",
