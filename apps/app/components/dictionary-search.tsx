@@ -1,8 +1,9 @@
 import { openReferenceDb } from "@jin/store/reference";
 import { searchDictionary } from "@jin/store/reference/search";
 import type { DictionaryMatch } from "@jin/store/reference/search";
+import { font } from "@jin/ui/font";
 import { TextField } from "@jin/ui/text-field";
-import { color, space, type } from "@jin/ui/tokens";
+import { color, fontSize, space } from "@jin/ui/tokens";
 import { useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
@@ -65,8 +66,12 @@ export const DictionarySearch = () => {
 };
 
 const styles = StyleSheet.create({
-  container: { gap: space.sm },
-  match: { gap: space.xs },
-  headword: { ...type.body, color: color.text },
-  caption: { ...type.caption, color: color.textMuted },
+  container: { gap: space[2], marginTop: space[6] },
+  match: { gap: space[1] },
+  headword: { ...font.text("400"), fontSize: fontSize.body, color: color.ink },
+  caption: {
+    ...font.text("400"),
+    fontSize: fontSize.footnote,
+    color: color.inkSecondary,
+  },
 });

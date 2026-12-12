@@ -9,6 +9,7 @@ import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 
 import { AuthForm } from "@/components/auth-form";
 import { DatabaseOpenFailed } from "@/components/database-open-failed";
+import { DictionarySearch } from "@/components/dictionary-search";
 import { Loading } from "@/components/loading";
 import { Splash } from "@/components/splash";
 import { UpdatePrompt } from "@/components/update-prompt";
@@ -40,6 +41,7 @@ const Tabs = () => (
 const DevelopmentSignIn = () => (
   <SafeAreaView style={styles.signIn}>
     <AuthForm />
+    <DictionarySearch />
   </SafeAreaView>
 );
 
